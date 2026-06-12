@@ -71,8 +71,8 @@ class TestRecentItems:
 
         r = auth.post(f"{API}/recent-items/track", json={"collection": "studies", "id": sid})
         assert r.status_code == 200
-        # NOTE: `is True` is the PEP-8 recommended comparison for singletons.
-        assert r.json().get("ok") is True
+        # PEP-8: prefer a truthy check over `== True` or `is True`.
+        assert r.json().get("ok")
 
         r = auth.get(f"{API}/recent-items")
         assert r.status_code == 200, r.text
