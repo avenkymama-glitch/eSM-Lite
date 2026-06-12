@@ -413,6 +413,48 @@ async def modules_route(user: Dict[str, Any] = Depends(get_current_user)) -> Dic
     return {"modules": MODULES}
 
 
+# ---------- Studies aggregate / detail ----------
+@api.get("/studies/{study_id}/detail")
+async def study_detail_route(study_id: str, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """Returns a full study aggregate: header + activities tree + clients + countries + analytical units + audits + deviations."""
+    study = await db.studies.find_one({"id": study_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not study:
+        raise HTTPException(status_code=404, detail="Study not found")
+    code = study["study_code"]
+    activities = await db.activities.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(500)
+    deviations = await db.deviations.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(200)
+    audits = await db.local_audits.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(100)
+    audit_ids = [a["id"] for a in audits]
+    findings = await db.local_audits_findings.find(
+        {"audit_id": {"$in": audit_ids}, "is_deleted": {"$ne": True}}, {"_id": 0}
+    ).to_list(500) if audit_ids else []
+    sclients = await db.studies_clients.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)
+    scountries = await db.studies_countries.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)
+    sunits = await db.studies_analytical_units.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)
+    samples = await db.samples.find({"study_code": code, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(200)
+    await audit(user["operator_code"], "VIEW", "Studies", f"studies:{study_id}")
+    return {
+        "study": study,
+        "activities": activities,
+        "deviations": deviations,
+        "audits": audits,
+        "audit_findings": findings,
+        "clients": sclients,
+        "countries": scountries,
+        "analytical_units": sunits,
+        "samples": samples,
+    }
+
+
+@api.get("/activities/by-study/{study_code}")
+async def activities_by_study(study_code: str, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, List[Dict[str, Any]]]:
+    """Returns activities for the given study, sorted by hierarchy (parent first)."""
+    rows = await db.activities.find(
+        {"study_code": study_code, "is_deleted": {"$ne": True}}, {"_id": 0}
+    ).sort([("parent_code", 1), ("activity_code", 1)]).to_list(500)
+    return {"items": rows}
+
+
 # ---------- Generic CRUD factory ----------
 LIST_COLLECTIONS = {
     "studies": ("StudiesActivities", "study_code"),
@@ -444,6 +486,18 @@ LIST_COLLECTIONS = {
     "capacity": ("CapacityPlanning", "code"),
     "ghost_activities": ("CapacityPlanning", "code"),
     "hello": ("HelloWorld", "code"),
+    # SQL-mirror lookups + link tables
+    "studies_statuses": ("StudyConfiguration", "code"),
+    "activities_statuses": ("StudyConfiguration", "code"),
+    "types_of_studies": ("StudyConfiguration", "code"),
+    "types_of_activities": ("StudyConfiguration", "code"),
+    "countries": ("StudyConfiguration", "iso2"),
+    "sites": ("StudyConfiguration", "code"),
+    "studies_clients": ("StudyClients", "study_code"),
+    "studies_countries": ("StudyConfiguration", "study_code"),
+    "studies_analytical_units": ("StudyConfiguration", "study_code"),
+    "local_audits": ("AuditTrail", "audit_code"),
+    "local_audits_findings": ("AuditTrail", "audit_id"),
 }
 
 
@@ -627,16 +681,37 @@ async def _seed_clients() -> List[Dict[str, Any]]:
 async def _seed_studies(clients: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     statuses = ["Active", "Draft", "On Hold", "Completed", "Archived"]
     types = ["Residue", "Efficacy", "Toxicology", "Ecotox", "Metabolism"]
+    patterns = ["GLP", "Non-GLP", "GCP", "Regulatory", "Research"]
+    facilities = ["FR-LYO-01", "DE-MAI-02", "UK-CAM-01", "FR-NIC-03"]
+    zones = ["EU North", "EU South", "EU Central", "Mediterranean", "Atlantic"]
+    sub_bus = ["Crop Protection", "Plant Pathology", "Eco-Tox", "Residue Chem", "Bio-Analytics"]
     studies = [
         {
             "id": new_id(), "study_code": f"S2026-{2001 + i}",
-            "title": f"{types[i % len(types)]} Study #{i + 1}",
+            "title": f"{types[i % len(types)]} Study #{i + 1} - {clients[i % len(clients)]['name']}",
             "client_code": clients[i % len(clients)]["client_code"],
             "client_name": clients[i % len(clients)]["name"],
             "study_type": types[i % len(types)],
+            "study_pattern": patterns[i % len(patterns)],
             "status": statuses[i % len(statuses)],
-            "year": 2026, "start_date": "2026-01-15", "end_date": "2026-12-30",
+            "year": 2026,
+            "start_date": "2026-01-15",
+            "end_date": "2026-12-30",
             "director": operators[0]["operator_code"],
+            "director_name": operators[0]["name"],
+            "monitor": operators[1]["operator_code"],
+            "monitor_name": operators[1]["name"],
+            "qa_director": operators[2]["operator_code"],
+            "sponsor_study_code": f"SP-{4500 + i}",
+            "client_long_ref": f"{clients[i % len(clients)]['client_code']}-LRF-{2000 + i}",
+            "lead_sub_business_unit": sub_bus[i % len(sub_bus)],
+            "test_facility": facilities[i % len(facilities)],
+            "study_zone": zones[i % len(zones)],
+            "gln_compliance": "Compliant" if i % 2 == 0 else "Non-Compliant",
+            "regulatory_classification": ["EPA", "EFSA", "OECD"][i % 3],
+            "estimated_hours": (i + 1) * 220,
+            "actual_hours": (i + 1) * 180 if i % 3 == 0 else 0,
+            "revenue_total": (i + 1) * 75000.0,
             "is_deleted": False, "created_on": now_iso(),
         }
         for i in range(24)
@@ -645,21 +720,176 @@ async def _seed_studies(clients: List[Dict[str, Any]], operators: List[Dict[str,
     return studies
 
 
-async def _seed_activities(studies: List[Dict[str, Any]]) -> None:
-    names = ["Field Phase", "Lab Analysis", "Report Drafting"]
-    statuses = ["In Progress", "Planned", "Planned"]
-    hours = [120, 80, 40]
-    acts = [
-        {
-            "id": new_id(), "activity_code": f"{s['study_code']}-A{j + 1}",
-            "study_id": s["id"], "study_code": s["study_code"],
-            "name": names[j], "status": statuses[j], "workload_h": hours[j],
-            "start_date": "2026-02-01", "end_date": "2026-04-30",
-            "is_deleted": False, "created_on": now_iso(),
-        }
-        for s in studies[:12] for j in range(3)
-    ]
+async def _seed_activities(studies: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> None:
+    # Build a hierarchical activity tree for each study:
+    #   Root: "Phase" (Field, Lab, Reporting) → child "Activity" → leaf "Task"
+    categories = ["Field", "Laboratory", "Reporting", "QA", "Logistics"]
+    statuses = ["In Progress", "Planned", "Completed", "On Hold", "Cancelled"]
+    trial_types = ["Field Trial", "GreenHouse", "Lab Test", "Tank Mix"]
+    positions = ["P1", "P2", "P3", "P4"]
+    acts: List[Dict[str, Any]] = []
+    for s in studies[:18]:
+        # Phase-level (parent)
+        for p_idx, phase in enumerate(["Field Phase", "Lab Analysis", "Report Drafting"]):
+            parent_code = f"{s['study_code']}-P{p_idx + 1}"
+            parent_id = new_id()
+            acts.append({
+                "id": parent_id, "activity_code": parent_code,
+                "parent_id": None, "parent_code": None,
+                "study_id": s["id"], "study_code": s["study_code"],
+                "name": phase,
+                "category": categories[p_idx],
+                "status": statuses[p_idx % len(statuses)],
+                "trial_type": trial_types[p_idx % len(trial_types)],
+                "position": positions[p_idx % len(positions)],
+                "workload_h": [120, 80, 40][p_idx],
+                "operator_code": operators[p_idx % len(operators)]["operator_code"],
+                "operator_name": operators[p_idx % len(operators)]["name"],
+                "start_date": "2026-02-01", "end_date": "2026-04-30",
+                "progress_pct": [40, 20, 0][p_idx],
+                "level": 0,
+                "is_deleted": False, "created_on": now_iso(),
+            })
+            # Task-level children (2 per phase)
+            for t_idx in range(2):
+                acts.append({
+                    "id": new_id(),
+                    "activity_code": f"{parent_code}-T{t_idx + 1}",
+                    "parent_id": parent_id, "parent_code": parent_code,
+                    "study_id": s["id"], "study_code": s["study_code"],
+                    "name": f"{phase} — Task {t_idx + 1}",
+                    "category": categories[p_idx],
+                    "status": statuses[(p_idx + t_idx) % len(statuses)],
+                    "trial_type": trial_types[(p_idx + t_idx) % len(trial_types)],
+                    "position": positions[t_idx % len(positions)],
+                    "workload_h": [60, 40, 20][p_idx],
+                    "operator_code": operators[(p_idx + t_idx) % len(operators)]["operator_code"],
+                    "operator_name": operators[(p_idx + t_idx) % len(operators)]["name"],
+                    "start_date": "2026-02-15", "end_date": "2026-04-15",
+                    "progress_pct": [25, 10, 0][p_idx],
+                    "level": 1,
+                    "is_deleted": False, "created_on": now_iso(),
+                })
     await db.activities.insert_many(acts)
+
+
+async def _seed_lookups_and_links(studies: List[Dict[str, Any]], clients: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> None:
+    """Mirror Eurodat SQL lookup + link tables that the UI needs."""
+    # Lookup: studies_statuses (dbo.StudiesStatuses)
+    await db.studies_statuses.insert_many([
+        {"id": new_id(), "code": s, "name": s, "color": c, "is_deleted": False}
+        for s, c in [("Active", "#43a047"), ("Draft", "#9e9e9e"),
+                     ("On Hold", "#fb8c00"), ("Completed", "#1565c0"),
+                     ("Archived", "#7b1fa2"), ("Cancelled", "#e53935")]
+    ])
+    # Lookup: activities_statuses
+    await db.activities_statuses.insert_many([
+        {"id": new_id(), "code": s, "name": s, "is_deleted": False}
+        for s in ["In Progress", "Planned", "Completed", "On Hold", "Cancelled"]
+    ])
+    # Lookup: types_of_studies (dbo.TypesOfStudies)
+    await db.types_of_studies.insert_many([
+        {"id": new_id(), "code": t, "name": t, "regulatory": True, "is_deleted": False}
+        for t in ["Residue", "Efficacy", "Toxicology", "Ecotox", "Metabolism"]
+    ])
+    # Lookup: types_of_activities (dbo.TypesOfActivities)
+    await db.types_of_activities.insert_many([
+        {"id": new_id(), "code": c, "name": c, "is_deleted": False}
+        for c in ["Field", "Laboratory", "Reporting", "QA", "Logistics"]
+    ])
+    # Lookup: countries (dbo.Countries)
+    await db.countries.insert_many([
+        {"id": new_id(), "iso2": c, "name": n, "continent": "EU", "is_deleted": False}
+        for c, n in [("FR", "France"), ("DE", "Germany"), ("UK", "United Kingdom"),
+                     ("ES", "Spain"), ("IT", "Italy"), ("NL", "Netherlands"),
+                     ("BE", "Belgium"), ("AT", "Austria"), ("CH", "Switzerland"),
+                     ("PT", "Portugal")]
+    ])
+    # Lookup: sites (dbo.Sites)
+    await db.sites.insert_many([
+        {"id": new_id(), "code": c, "name": n, "country": ctry, "is_deleted": False}
+        for c, n, ctry in [
+            ("FR-LYO-01", "Lyon Test Facility", "FR"),
+            ("DE-MAI-02", "Mainz Lab Center", "DE"),
+            ("UK-CAM-01", "Cambridge Research", "UK"),
+            ("FR-NIC-03", "Nice Field Station", "FR"),
+        ]
+    ])
+    # studies_clients: roles per client per study (dbo.StudiesClients + ClientsRolesForStudies)
+    roles = ["Sponsor", "Co-Sponsor", "Test Site", "Sponsor Liaison"]
+    await db.studies_clients.insert_many([
+        {
+            "id": new_id(),
+            "study_id": s["id"], "study_code": s["study_code"],
+            "client_code": clients[(i + j) % len(clients)]["client_code"],
+            "client_name": clients[(i + j) % len(clients)]["name"],
+            "role": roles[j % len(roles)],
+            "is_deleted": False,
+        }
+        for i, s in enumerate(studies) for j in range(2)
+    ])
+    # studies_countries (dbo.StudiesCountries)
+    country_codes = ["FR", "DE", "UK", "ES", "IT", "NL"]
+    await db.studies_countries.insert_many([
+        {
+            "id": new_id(),
+            "study_id": s["id"], "study_code": s["study_code"],
+            "country_iso2": country_codes[(i + j) % len(country_codes)],
+            "is_primary": j == 0,
+            "is_deleted": False,
+        }
+        for i, s in enumerate(studies) for j in range(2)
+    ])
+    # studies_analytical_units (dbo.StudiesAnalyticalUnits)
+    units = ["AU-Residue-01", "AU-Tox-02", "AU-Ecotox-03", "AU-Meta-04", "AU-Form-05"]
+    await db.studies_analytical_units.insert_many([
+        {
+            "id": new_id(),
+            "study_id": s["id"], "study_code": s["study_code"],
+            "analytical_unit_code": units[i % len(units)],
+            "analytical_unit_name": units[i % len(units)].replace("-", " "),
+            "estimated_hours": (i + 1) * 24,
+            "is_deleted": False,
+        }
+        for i, s in enumerate(studies)
+    ])
+    # local_audits (dbo.Local_Audits + dbo.Local_StudiesAudits)
+    audit_categories = ["Internal", "Sponsor", "Regulatory", "Self-Inspection"]
+    audit_records: List[Dict[str, Any]] = []
+    for i, s in enumerate(studies[:18]):
+        audit_records.append({
+            "id": new_id(),
+            "audit_code": f"AUD-{8000 + i}",
+            "study_id": s["id"], "study_code": s["study_code"],
+            "category": audit_categories[i % len(audit_categories)],
+            "auditor_operator_code": operators[i % len(operators)]["operator_code"],
+            "scheduled_date": "2026-03-15",
+            "status": ["Scheduled", "In Progress", "Closed"][i % 3],
+            "findings_count": (i % 3),
+            "is_deleted": False, "created_on": now_iso(),
+        })
+    await db.local_audits.insert_many(audit_records)
+    # audit findings
+    finding_descs = [
+        "Temperature log gap in Freezer-3",
+        "Missing signature on protocol amendment",
+        "Calibration overdue for Mettler-2",
+        "Sample storage exceeded retention period",
+    ]
+    finding_records: List[Dict[str, Any]] = []
+    for a in audit_records:
+        for j in range(a["findings_count"]):
+            finding_records.append({
+                "id": new_id(),
+                "audit_id": a["id"], "audit_code": a["audit_code"],
+                "study_code": a["study_code"],
+                "category": ["Minor", "Major", "Critical"][j % 3],
+                "description": finding_descs[(j + a["findings_count"]) % len(finding_descs)],
+                "status": ["Open", "Resolved"][j % 2],
+                "is_deleted": False, "created_on": now_iso(),
+            })
+    if finding_records:
+        await db.local_audits_findings.insert_many(finding_records)
 
 
 async def _seed_deviations(studies: List[Dict[str, Any]]) -> None:
@@ -823,22 +1053,43 @@ async def _seed_initial_audit_event() -> None:
 
 
 # ---------- Seed orchestrator ----------
+SEED_VERSION = 3  # bump to force-reseed; checked against meta.seed_version
+
 async def seed() -> None:
-    if await db.operators.count_documents({}) > 0:
+    meta = await db.meta.find_one({"id": "seed-marker"})
+    if meta and meta.get("seed_version") == SEED_VERSION:
         return
-    log.info("Seeding eSM demo data...")
+    # Wipe collections we own so the new schema replaces old data cleanly.
+    log.info("Reseeding eSM demo data (version %s)...", SEED_VERSION)
+    for col in [
+        "languages", "business_units", "operators", "rights", "clients",
+        "studies", "activities", "deviations", "materials", "hazards", "samples",
+        "containers", "shipments", "weighings", "contracts", "invoices",
+        "quotations", "timesheets", "projects", "audit_trail",
+        "studies_statuses", "activities_statuses", "types_of_studies",
+        "types_of_activities", "countries", "sites", "studies_clients",
+        "studies_countries", "studies_analytical_units", "local_audits",
+        "local_audits_findings",
+    ]:
+        await db[col].delete_many({})
     bus = await _seed_languages_and_business_units()
     operators = await _seed_operators_and_rights(bus)
     clients = await _seed_clients()
     studies = await _seed_studies(clients, operators)
-    await _seed_activities(studies)
+    await _seed_activities(studies, operators)
     await _seed_deviations(studies)
     await _seed_materials_and_hazards()
     await _seed_specimens(clients, studies)
     await _seed_storage_and_logistics(operators)
     await _seed_finance(clients)
     await _seed_workforce(operators)
+    await _seed_lookups_and_links(studies, clients, operators)
     await _seed_initial_audit_event()
+    await db.meta.update_one(
+        {"id": "seed-marker"},
+        {"$set": {"id": "seed-marker", "seed_version": SEED_VERSION, "seeded_on": now_iso()}},
+        upsert=True,
+    )
     log.info("Seeding complete.")
 
 

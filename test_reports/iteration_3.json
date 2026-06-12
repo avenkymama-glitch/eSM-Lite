@@ -1,0 +1,51 @@
+{
+  "summary": "Iteration-3 e2e testing of Studies & Activities module (real DB-backed view switching). Backend: 51/51 pytest pass including 16 new tests for SQL-mirror lookups (studies_statuses, activities_statuses, types_of_studies, types_of_activities, countries, sites, studies_clients, studies_countries, studies_analytical_units, local_audits, local_audits_findings) + study detail aggregate + create flow. Frontend Playwright: DEV login -> /shell/home OK; Studies & Activities loads 'Browsing Studies' with 24 rows; ALL 24 rows show realistic enterprise columns (S2026-XXXX, SP-45XX, CL10XX-LRF-XXXX, FR-LYO-01/etc., EU/Mediterranean zones) - NO empty dashes; checkbox column with data-testid 'studies-grid-select-{idx}' works; 'X selected' counter works; empty-selection guard on Activity Tree shows toast 'Please select at least one study row...' and stays on list; ribbon buttons Activity Tree, Activity Timeline, Activity List, Activity Treelist, Field Trial View, Blank Study all switch views with proper headers and selected-count badge; StudyDetailsPanel renders Header + Clients (dbo.StudiesClients), Countries (dbo.StudiesCountries), Analytical Units (dbo.StudiesAnalyticalUnits), Audits sections from real MongoDB collections; Back to list preserves selection. CRITICAL SEED GAP discovered: activities + local_audits are only seeded for studies[:18], but the 6 most-recently-rendered studies at the TOP of the grid (S2026-2019..S2026-2024) have no activities -> selecting top rows shows '0 activities / No activities to plot' in tree/timeline/list views. This is a seed inconsistency, not a UI bug.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "_seed_activities + _seed_lookups_and_links", "issue": "Uses studies[:18] - leaves 6/24 studies (the ones rendered at top of grid) with zero activities/audits/findings. User-visible effect: Activity Tree/Timeline/List look empty when topmost rows are selected. Recommend expanding to all 24 studies or generating at least 1 phase per study."},
+      {"endpoint": "POST /api/{collection}/create", "issue": "Returns 200 instead of 201 (carried from prior iterations, non-blocking)"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Shell (line ~59)", "issue": "Hydration warning: <span> cannot be a child of <option> - causes React hydration error in console", "selector": "Shell component select option with span child", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Activity Tree / Timeline / List for studies S2026-2019..S2026-2024", "issue": "Empty state because activities were never seeded for the last 6 studies (studies[:18] limit in _seed_activities). Root cause is backend seed, but UX impact is on frontend: user clicks topmost rows -> empty views.", "affected_selectors": ["[data-testid='activity-tree']", "[data-testid='ribbon-activity-timeline']"]}
+    ],
+    "design_issues": [
+      {"screen": "All dialogs", "issues": ["DialogContent missing Description/aria-describedby (a11y warning, non-blocking)"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration3_studies_detail.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_iteration2_new_endpoints.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix seed coverage: in _seed_activities and _seed_lookups_and_links audits loop, iterate ALL studies (not studies[:18]) so every visible row has activities + audits. This is the single biggest user-visible inconsistency.",
+    "Fix Shell.jsx hydration warning by removing <span> inside <option> (or replace the select with a custom dropdown).",
+    "Add DialogDescription / aria-describedby to all shadcn DialogContent (New Study, etc.) for a11y."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 1118 lines - well over the 700-line guideline. Strongly recommend splitting: auth_router.py, dashboard_router.py, studies_router.py (with the new detail endpoint), generic_crud.py, seed.py.",
+    "_seed_activities iterates studies[:18] hard-coded slice - should iterate all studies or be parameterised. Same for local_audits seed.",
+    "/api/studies/{study_id}/detail correctly excludes _id and emits audit VIEW row - good. But N+1 fetch pattern (separate awaits for activities/deviations/audits/findings/clients/countries/units/samples). For the demo dataset this is fine; for prod consider Mongo $lookup pipeline.",
+    "_pick_code / LIST_COLLECTIONS still grows with each new entity - acceptable for scaffolding but consider a per-collection registration object {collection: CollectionMeta(label, code_field, search_fields)}.",
+    "No Pydantic models for new write paths (POST /studies/create body is Dict[str,Any]) - acceptable for demo but a real backend would have StudyCreate/StudyUpdate schemas with field validation (year range, status enum, etc.).",
+    "JWT_SECRET still falls back to baked dev secret (carried from prior iterations).",
+    "Frontend Sidebar.jsx (per prior iterations) hard-codes modules locally vs consuming /api/modules - drift risk."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration3_studies_detail.py (new)"
+  ],
+  "success_rate": {"backend": "100% (51/51 pytest pass)", "frontend": "95% (all view-switching flows work; seed gap causes empty Activity Tree for 6/24 studies)"},
+  "test_credentials": "DEV: AS01 + BU AS-FR (no password). PROD/AS01: AS01/MD02/JM03 + password=eurofins123.",
+  "seed_data_creation": "Backend auto-seed at SEED_VERSION=3 wiped + reseeded all collections; one TEST-9001 study briefly created & deleted by pytest. Nothing left behind.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run `pytest /app/backend/tests/ -v --junitxml=/app/test_reports/pytest/pytest_results.xml` - 51 tests should pass. Studies & Activities ribbon-driven view switching works end-to-end (Activity Tree/Treelist/Timeline/List/Field Trial View/Blank Study), checkbox selection drives all views, StudyDetailsPanel renders 6 SQL-mirror sections from MongoDB. Single seed gap: activities + local_audits only seeded for studies[:18] - main agent should change those slices to iterate all 24 studies so the topmost grid rows have real activity trees. After that fix, re-run Playwright Studies & Activities flow with the top 3 rows selected to confirm Activity Tree shows S2026-2024-P1/P2/P3 phase nodes with task children.",
+  "rca of the issue": "Activity Tree/Timeline/List empty for top 6 grid rows. Reproduction: Login DEV AS01+AS-FR -> Studies & Activities -> select top 3 checkboxes (S2026-2024, 2023, 2022) -> click Activity Tree -> each ActivityTree section shows '0 activities / No activities recorded for this study'. Root cause: /app/backend/server.py line 731 `for s in studies[:18]` in _seed_activities and line 859 `for i, s in enumerate(studies[:18])` in _seed_lookups_and_links audit block. The grid sorts by created_on desc and shows the 24 studies inserted last-first, so S2026-2024 (index 23) appears first but has no activities. Fix: replace `studies[:18]` with `studies` in both places, bump SEED_VERSION to 4 to force reseed."
+}
