@@ -103,24 +103,149 @@ const MODULE_RIBBONS = {
     },
   },
   "studies-activities": {
-    tabs: ["studies"],
-    defaultTab: "studies",
+    tabs: ["studies-home", "specimen-actions", "qa"],
+    defaultTab: "studies-home",
     pages: {
-      studies: {
-        label: "Studies",
+      "studies-home": {
+        label: "Home",
         groups: [
-          { name: "Studies", buttons: [
-            ["Search", "Search", "lg", "#c89b3c", "studies.search"],
-            ["New", "FilePlus2", "lg", "#43a047", "studies.new"],
-            ["Edit", "Pencil", "lg", "#1565C0", "studies.edit"],
-            ["Close", "X", "lg", "#e53935", "studies.close"],
+          { name: "Views by Study", buttons: [
+            ["Study List", "List", "lg", "#c89b3c", "studies.view.list"],
+            ["Activity Tree", "GitBranch", "lg", "#1565C0", "studies.view.activity-tree"],
+            ["Activity Treelist", "ListTree", "lg", "#1565C0", "studies.view.activity-treelist"],
           ] },
-          { name: "Records", buttons: [
-            ["Add Activity", "ListPlus", "lg", "#1565C0", "studies.add-activity"],
-            ["Log Deviation", "AlertTriangle", "lg", "#e65100", "studies.deviation"],
-            ["Audit Trail", "ShieldCheck", "lg", "#c89b3c", "studies.audit"],
+          { name: "Views by Activity", buttons: [
+            ["Activity List", "ClipboardList", "lg", "#43a047", "studies.view.activity-list"],
+            ["Activity Timeline", "GanttChart", "lg", "#4a7cb8", "studies.view.activity-timeline"],
+            ["Field Trial View", "Tractor", "lg", "#558b2f", "studies.view.field-trial"],
           ] },
-          { name: "Output", buttons: [["Print Report", "Printer", "sm", "#4a7cb8"], ["Export Excel", "FileSpreadsheet", "sm", "#43a047"]] },
+          { name: "New Study", buttons: [
+            ["From Template", "FileCheck2", "sm", "#43a047", "studies.new.template"],
+            ["From Existing", "Copy", "sm", "#1565C0", "studies.new.existing"],
+            ["Blank Study", "FilePlus2", "sm", "#43a047", "studies.new"],
+            ["Entry Forms", "FormInput", "sm", "#7b1fa2", "studies.entry-forms"],
+          ] },
+          { name: "Study Actions", buttons: [
+            ["Clone", "Copy", "sm", "#1565C0", "studies.clone"],
+            ["Recalculate", "RefreshCw", "sm", "#4a7cb8", "studies.recalc"],
+            ["Apply pattern", "Stamp", "sm", "#7b1fa2", "studies.pattern"],
+            ["Link materials", "Link", "sm", "#1565C0", "studies.link-materials"],
+            ["New material", "Plus", "sm", "#43a047", "studies.new-material"],
+            ["Cancel Study", "Ban", "sm", "#e53935", "studies.cancel"],
+          ] },
+          { name: "Miscellaneous Actions", buttons: [
+            ["SCE View", "Eye", "sm", "#1565C0", "studies.sce"],
+            ["Link Phase to CP", "Link2", "sm", "#4a7cb8", "studies.phase-cp"],
+            ["Link Study To Project", "Link", "sm", "#4a7cb8", "studies.link-project"],
+            ["Import EDP File", "FileDown", "sm", "#43a047", "studies.import-edp"],
+            ["Import EDE File", "FileDown", "sm", "#43a047", "studies.import-ede"],
+            ["Validate Study(s)", "CheckCheck", "sm", "#43a047", "studies.validate"],
+            ["Add Time Spent", "Clock", "sm", "#c89b3c", "studies.time"],
+            ["Master Schedule", "CalendarRange", "sm", "#4a7cb8", "studies.schedule"],
+            ["Add Users to Activity", "UserPlus", "sm", "#1565C0", "studies.add-users"],
+            ["Send NPS Survey", "Send", "sm", "#7b1fa2", "studies.nps"],
+            ["Request WS", "Scale", "sm", "#558b2f", "studies.request-ws"],
+          ] },
+          { name: "Global Study Actions", buttons: [
+            ["Global Master List", "List", "sm", "#1565C0", "studies.global-master"],
+            ["PI Export", "Upload", "sm", "#4a7cb8", "studies.pi-export"],
+            ["SD Export", "Upload", "sm", "#4a7cb8", "studies.sd-export"],
+          ] },
+        ],
+      },
+      "specimen-actions": {
+        label: "Specimen Actions",
+        groups: [
+          { name: "Specimen", buttons: [
+            ["Register Specimen", "TestTube", "lg", "#00838f", "specimen.register"],
+            ["Link to Study", "Link", "lg", "#1565C0", "specimen.link"],
+            ["Print Labels", "Tag", "lg", "#7b1fa2", "specimen.labels"],
+          ] },
+        ],
+      },
+      qa: {
+        label: "QA",
+        groups: [
+          { name: "Audits", buttons: [
+            ["Schedule Audit", "CalendarClock", "lg", "#c89b3c", "qa.schedule"],
+            ["Log Finding", "AlertTriangle", "lg", "#e65100", "qa.finding"],
+            ["Close Audit", "CheckCheck", "lg", "#43a047", "qa.close"],
+          ] },
+        ],
+      },
+    },
+  },
+  "study-templates": {
+    tabs: ["st-home"],
+    defaultTab: "st-home",
+    pages: {
+      "st-home": {
+        label: "Home",
+        groups: [
+          { name: "Views", buttons: [
+            ["Study List", "List", "lg", "#c89b3c", "st.view.list"],
+            ["Activity Tree", "GitBranch", "lg", "#1565C0", "st.view.tree"],
+          ] },
+          { name: "Template", buttons: [
+            ["Create Template", "FilePlus2", "lg", "#43a047", "st.create"],
+          ] },
+          { name: "Data Migration", buttons: [
+            ["Import", "FileDown", "sm", "#1565C0", "st.import"],
+            ["Export", "Upload", "sm", "#4a7cb8", "st.export"],
+          ] },
+        ],
+      },
+    },
+  },
+  "study-configuration": {
+    tabs: ["sc-home"],
+    defaultTab: "sc-home",
+    pages: {
+      "sc-home": {
+        label: "Home",
+        groups: [
+          { name: "Views", buttons: [
+            ["previous Screen", "ArrowLeft", "lg", "#c89b3c", "sc.back"],
+            ["CboValues", "Database", "lg", "#4a7cb8", "sc.cbo"],
+            ["Study Fields", "ListChecks", "lg", "#1565C0", "sc.study-fields"],
+            ["Activity Fields", "ListChecks", "lg", "#1565C0", "sc.activity-fields"],
+            ["Type Of Study", "FolderTree", "lg", "#c89b3c", "sc.type-of-study"],
+            ["Study Categories", "Layers", "lg", "#7b1fa2", "sc.study-cat"],
+            ["Activity Breakdown Structure", "Network", "lg", "#4a7cb8", "sc.abs"],
+            ["Activity Categories", "Layers", "lg", "#7b1fa2", "sc.activity-cat"],
+          ] },
+          { name: "Items", buttons: [
+            ["New items", "FilePlus2", "lg", "#43a047", "sc.new"],
+            ["Delete", "X", "lg", "#e53935", "sc.delete"],
+          ] },
+          { name: "Related to Type of Study", buttons: [
+            ["Approve", "CheckCheck", "sm", "#43a047", "sc.approve"],
+            ["Cancel", "X", "sm", "#e53935", "sc.cancel"],
+            ["Owner", "User", "sm", "#1565C0", "sc.owner"],
+            ["Finish", "Flag", "sm", "#c89b3c", "sc.finish"],
+          ] },
+        ],
+      },
+    },
+  },
+  timesheet: {
+    tabs: ["ts-home"],
+    defaultTab: "ts-home",
+    pages: {
+      "ts-home": {
+        label: "Home",
+        groups: [
+          { name: "Workspace", buttons: [
+            ["My Timesheets", "ClipboardList", "lg", "#c89b3c", "ts.my"],
+            ["Non-eSM Activities", "Clock", "lg", "#7b1fa2", "ts.non-esm"],
+          ] },
+          { name: "Planning", buttons: [
+            ["Planned Hours", "CalendarClock", "sm", "#4a7cb8", "ts.planned"],
+            ["Non-Working Period", "CalendarOff", "sm", "#e53935", "ts.nwp"],
+          ] },
+          { name: "Actions", buttons: [
+            ["Copy all activities from previous week", "CopyPlus", "lg", "#1565C0", "ts.copy-prev"],
+          ] },
         ],
       },
     },
@@ -212,20 +337,6 @@ const MODULE_RIBBONS = {
           ["Record Weight", "Scale", "lg", "#1565C0", "weighing.record"],
           ["Calibrate Balance", "Settings", "lg", "#7b1fa2"],
           ["End Session", "Square", "lg", "#e53935"],
-        ] }],
-      },
-    },
-  },
-  timesheet: {
-    tabs: ["ts"],
-    defaultTab: "ts",
-    pages: {
-      ts: {
-        label: "Timesheet",
-        groups: [{ name: "Entries", buttons: [
-          ["Add Entry", "Plus", "lg", "#43a047", "ts.new"],
-          ["Submit Week", "Send", "lg", "#1565C0", "ts.submit"],
-          ["Approve", "CheckCheck", "lg", "#7b1fa2", "ts.approve"],
         ] }],
       },
     },

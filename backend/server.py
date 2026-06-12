@@ -87,7 +87,7 @@ def strip_id(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return doc
 
 
-async def audit(operator_code: str, action: str, module: str, details: str = ""):
+async def audit(operator_code: str, action: str, module: str, details: str = "") -> None:
     entry = {
         "id": new_id(),
         "operator_code": operator_code,
@@ -99,9 +99,8 @@ async def audit(operator_code: str, action: str, module: str, details: str = "")
     await db.audit_trail.insert_one(entry)
 
 
-# ---------- Auth ----------
-@api.post("/auth/login", response_model=Token)
-async def login(body: LoginIn):
+# ---------- Auth helpers ----------
+async def _resolve_operator_and_bu(body: LoginIn) -> tuple[Dict[str, Any], Dict[str, Any]]:
     op = await db.operators.find_one({"operator_code": body.operator_code, "is_deleted": False})
     if not op:
         raise HTTPException(status_code=401, detail="Operator not found")
@@ -110,17 +109,21 @@ async def login(body: LoginIn):
     if not bu:
         raise HTTPException(status_code=400, detail="Business unit not found")
 
-    # BU scope check
     if body.business_unit_id not in op.get("business_units", []):
         raise HTTPException(status_code=403, detail="Operator not authorized for this Business Unit")
 
-    env = body.environment.upper()
-    acting_op = op
+    return op, bu
 
+
+def _check_password(plaintext: str, hashed: str) -> bool:
+    return bcrypt.checkpw(plaintext.encode(), hashed.encode())
+
+
+async def _authenticate_for_env(env: str, body: LoginIn, op: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the acting operator according to the environment rules."""
     if env == "DEV":
-        # operator code + BU is enough
-        pass
-    elif env == "QA":
+        return op
+    if env == "QA":
         if not body.password or not body.target_operator_code:
             raise HTTPException(status_code=400, detail="QA requires target_operator_code + password")
         target = await db.operators.find_one(
@@ -128,28 +131,30 @@ async def login(body: LoginIn):
         )
         if not target:
             raise HTTPException(status_code=401, detail="Target operator not found")
-        if not bcrypt.checkpw(body.password.encode(), target["password_hash"].encode()):
+        if not _check_password(body.password, target["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid password for target operator")
-        acting_op = target  # impersonation
-    else:  # PROD / AS01
-        if not body.password:
-            raise HTTPException(status_code=400, detail="Password required")
-        if not bcrypt.checkpw(body.password.encode(), op["password_hash"].encode()):
-            raise HTTPException(status_code=401, detail="Invalid password")
+        return target
+    # PROD / AS01
+    if not body.password:
+        raise HTTPException(status_code=400, detail="Password required")
+    if not _check_password(body.password, op["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid password")
+    return op
 
+
+async def _build_login_response(
+    acting_op: Dict[str, Any], op: Dict[str, Any], bu: Dict[str, Any], body: LoginIn, env: str
+) -> Token:
     perms = await db.rights.find({"operator_code": acting_op["operator_code"]}).to_list(500)
-
-    token = make_token(
-        {
-            "operator_code": acting_op["operator_code"],
-            "operator_name": acting_op["name"],
-            "business_unit_id": bu["id"],
-            "business_unit_name": bu["name"],
-            "environment": env,
-            "language": body.language,
-            "logged_by": op["operator_code"],
-        }
-    )
+    token = make_token({
+        "operator_code": acting_op["operator_code"],
+        "operator_name": acting_op["name"],
+        "business_unit_id": bu["id"],
+        "business_unit_name": bu["name"],
+        "environment": env,
+        "language": body.language,
+        "logged_by": op["operator_code"],
+    })
     await audit(op["operator_code"], "LOGIN", "Auth", f"env={env} as={acting_op['operator_code']}")
     return Token(
         token=token,
@@ -166,21 +171,30 @@ async def login(body: LoginIn):
     )
 
 
+# ---------- Auth ----------
+@api.post("/auth/login", response_model=Token)
+async def login(body: LoginIn) -> Token:
+    op, bu = await _resolve_operator_and_bu(body)
+    env = body.environment.upper()
+    acting_op = await _authenticate_for_env(env, body, op)
+    return await _build_login_response(acting_op, op, bu, body, env)
+
+
 @api.get("/auth/bootstrap")
-async def bootstrap():
+async def bootstrap() -> Dict[str, Any]:
     bus = await db.business_units.find({"is_deleted": False}, {"_id": 0}).to_list(100)
     langs = await db.languages.find({}, {"_id": 0}).to_list(20)
     return {"business_units": bus, "languages": langs, "environments": ["DEV", "QA", "PROD", "AS01"]}
 
 
 @api.get("/auth/me")
-async def me(user=Depends(get_current_user)):
+async def me(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     return user
 
 
 # ---------- Dashboard / KPIs / Search (must be BEFORE generic CRUD to avoid route shadowing) ----------
 @api.get("/dashboard/kpis")
-async def dashboard_kpis_route(user=Depends(get_current_user)):
+async def dashboard_kpis_route(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     studies = await db.studies.count_documents({"is_deleted": {"$ne": True}})
     open_studies = await db.studies.count_documents({"is_deleted": {"$ne": True}, "status": "Active"})
     invoices = await db.invoices.count_documents({"is_deleted": {"$ne": True}, "status": "Pending"})
@@ -203,47 +217,70 @@ async def dashboard_kpis_route(user=Depends(get_current_user)):
 
 
 @api.get("/audit-trail/recent")
-async def audit_recent_route(limit: int = 50, user=Depends(get_current_user)):
+async def audit_recent_route(limit: int = 50, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, List[Dict[str, Any]]]:
     rows = await db.audit_trail.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
     return {"items": rows}
 
 
+_CODE_FIELDS: tuple[str, ...] = (
+    "study_code", "project_code", "invoice_code", "contract_code",
+    "quote_code", "material_code", "sample_code", "client_code", "code",
+)
+
+
+def _pick_code(doc: Dict[str, Any], fallback: str) -> str:
+    for field in _CODE_FIELDS:
+        val = doc.get(field)
+        if val:
+            return val
+    return fallback
+
+
+async def _resolve_recent_doc(collection: str, item_id: str) -> Optional[Dict[str, Any]]:
+    if collection not in LIST_COLLECTIONS:
+        return None
+    return await db[collection].find_one({"id": item_id}, {"_id": 0})
+
+
+def _build_recent_entry(doc: Dict[str, Any], collection: str, item_id: str, audit_row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "collection": collection,
+        "id": item_id,
+        "code": _pick_code(doc, item_id[:8]),
+        "title": doc.get("title") or doc.get("name") or "",
+        "action": audit_row["action"],
+        "timestamp": audit_row["timestamp"],
+    }
+
+
 @api.get("/recent-items")
-async def recent_items_route(limit: int = 25, user=Depends(get_current_user)):
+async def recent_items_route(limit: int = 25, user=Depends(get_current_user)) -> Dict[str, List[Dict[str, Any]]]:
     """Recent items touched by the current operator (drives Home > Recent)."""
-    op = user["operator_code"]
     rows = await db.audit_trail.find(
-        {"operator_code": op, "action": {"$in": ["CREATE", "UPDATE", "VIEW"]}},
+        {"operator_code": user["operator_code"], "action": {"$in": ["CREATE", "UPDATE", "VIEW"]}},
         {"_id": 0},
     ).sort("timestamp", -1).limit(200).to_list(200)
-    seen = set()
-    out = []
+
+    seen: set[str] = set()
+    out: List[Dict[str, Any]] = []
     for r in rows:
         key = r.get("details") or ""
         if not key or key in seen:
             continue
         seen.add(key)
-        # details format: "collection:item_id"
-        coll, _, item_id = key.partition(":")
+        collection, _, item_id = key.partition(":")
         if not item_id:
             continue
-        doc = await db[coll].find_one({"id": item_id}, {"_id": 0}) if coll in LIST_COLLECTIONS else None
+        doc = await _resolve_recent_doc(collection, item_id)
         if doc:
-            out.append({
-                "collection": coll,
-                "id": item_id,
-                "code": doc.get("study_code") or doc.get("project_code") or doc.get("invoice_code") or doc.get("contract_code") or doc.get("quote_code") or doc.get("material_code") or doc.get("sample_code") or doc.get("client_code") or doc.get("code") or item_id[:8],
-                "title": doc.get("title") or doc.get("name") or "",
-                "action": r["action"],
-                "timestamp": r["timestamp"],
-            })
+            out.append(_build_recent_entry(doc, collection, item_id, r))
         if len(out) >= limit:
             break
     return {"items": out}
 
 
 @api.post("/recent-items/track")
-async def track_view(body: Dict[str, Any], user=Depends(get_current_user)):
+async def track_view(body: Dict[str, Any], user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, bool]:
     """Frontend calls this when a user opens/views an item to record it in recent."""
     collection = body.get("collection")
     item_id = body.get("id")
@@ -254,7 +291,7 @@ async def track_view(body: Dict[str, Any], user=Depends(get_current_user)):
 
 
 @api.get("/dashboard/user-view")
-async def dashboard_user_view(user=Depends(get_current_user)):
+async def dashboard_user_view(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, List[Dict[str, Any]]]:
     """Returns the 4-quadrant data for the dashboard: my active studies, activities today,
     activities next 7 days, my overdue activities. Filters by operator where applicable."""
     op = user["operator_code"]
@@ -295,7 +332,7 @@ async def dashboard_user_view(user=Depends(get_current_user)):
 
 
 @api.get("/reports/catalog")
-async def reports_catalog(user=Depends(get_current_user)):
+async def reports_catalog(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     """Returns the catalog of available report definitions, grouped."""
     return {
         "groups": [
@@ -340,8 +377,8 @@ async def reports_catalog(user=Depends(get_current_user)):
 
 
 @api.get("/search/global")
-async def global_search_route(q: str, user=Depends(get_current_user)):
-    results = []
+async def global_search_route(q: str, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, List[Dict[str, Any]]]:
+    results: List[Dict[str, Any]] = []
     targets = [
         ("studies", "study_code", "Studies"),
         ("clients", "client_code", "Clients"),
@@ -372,7 +409,7 @@ async def global_search_route(q: str, user=Depends(get_current_user)):
 
 
 @api.get("/modules")
-async def modules_route(user=Depends(get_current_user)):
+async def modules_route(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, List[Dict[str, str]]]:
     return {"modules": MODULES}
 
 
@@ -416,8 +453,8 @@ async def list_items(
     page: int = 1,
     page_size: int = 25,
     q: Optional[str] = None,
-    user=Depends(get_current_user),
-):
+    user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
     if collection not in LIST_COLLECTIONS:
         raise HTTPException(status_code=404, detail=f"Unknown collection {collection}")
     coll = db[collection]
@@ -436,7 +473,7 @@ async def list_items(
 
 
 @api.get("/{collection}/{item_id}")
-async def get_item(collection: str, item_id: str, user=Depends(get_current_user)):
+async def get_item(collection: str, item_id: str, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     if collection not in LIST_COLLECTIONS:
         raise HTTPException(status_code=404, detail="Unknown collection")
     doc = await db[collection].find_one({"id": item_id, "is_deleted": {"$ne": True}}, {"_id": 0})
@@ -446,7 +483,7 @@ async def get_item(collection: str, item_id: str, user=Depends(get_current_user)
 
 
 @api.post("/{collection}/create")
-async def create_item(collection: str, body: Dict[str, Any], user=Depends(get_current_user)):
+async def create_item(collection: str, body: Dict[str, Any], user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     if collection not in LIST_COLLECTIONS:
         raise HTTPException(status_code=404, detail="Unknown collection")
     doc = {
@@ -466,7 +503,7 @@ async def create_item(collection: str, body: Dict[str, Any], user=Depends(get_cu
 
 
 @api.put("/{collection}/{item_id}")
-async def update_item(collection: str, item_id: str, body: Dict[str, Any], user=Depends(get_current_user)):
+async def update_item(collection: str, item_id: str, body: Dict[str, Any], user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     if collection not in LIST_COLLECTIONS:
         raise HTTPException(status_code=404, detail="Unknown collection")
     existing = await db[collection].find_one({"id": item_id})
@@ -487,7 +524,7 @@ async def update_item(collection: str, item_id: str, body: Dict[str, Any], user=
 
 
 @api.delete("/{collection}/{item_id}")
-async def delete_item(collection: str, item_id: str, user=Depends(get_current_user)):
+async def delete_item(collection: str, item_id: str, user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, bool]:
     if collection not in LIST_COLLECTIONS:
         raise HTTPException(status_code=404, detail="Unknown collection")
     res = await db[collection].update_one(
@@ -528,7 +565,7 @@ async def modules(user=Depends(get_current_user)):
 
 
 # ---------- Seed ----------
-async def seed():
+async def seed() -> None:
     if await db.operators.count_documents({}) > 0:
         return
     log.info("Seeding eSM demo data...")
@@ -860,7 +897,7 @@ async def seed():
 
 
 @app.on_event("startup")
-async def on_startup():
+async def on_startup() -> None:
     try:
         await seed()
     except Exception as e:
@@ -868,7 +905,7 @@ async def on_startup():
 
 
 @app.on_event("shutdown")
-async def on_shutdown():
+async def on_shutdown() -> None:
     client.close()
 
 

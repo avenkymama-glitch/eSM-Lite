@@ -19,6 +19,8 @@ import TimesheetPage from "../modules/Timesheet";
 import AuditTrailPage from "../modules/AuditTrail";
 import ProjectManagementPage from "../modules/ProjectManagement";
 import ReportsPage from "../modules/Reports";
+import StudyTemplatesPage from "../modules/StudyTemplates";
+import StudyConfigurationPage from "../modules/StudyConfiguration";
 import GenericModule from "../modules/GenericModule";
 
 const ROUTES = {
@@ -35,6 +37,8 @@ const ROUTES = {
   "audit-trail": AuditTrailPage,
   "project-management": ProjectManagementPage,
   reports: ReportsPage,
+  "study-templates": StudyTemplatesPage,
+  "study-configuration": StudyConfigurationPage,
 };
 
 function ModuleRouter() {
