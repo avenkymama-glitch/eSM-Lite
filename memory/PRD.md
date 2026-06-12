@@ -20,7 +20,41 @@ Build Eurofins eSM (Electronic Study Management) — an enterprise-grade LIMS th
 
 ## What's Implemented (12-Jun-2026)
 
-### Shell (Windows Desktop look)
+### Iteration 2 — Module-Driven Ribbons + Real DB Persistence (latest)
+- **Module-specific ribbons** declared in `/app/frontend/src/lib/ribbons.js`. Top tabs rebuild when the user navigates:
+  - Finance: **Service Mode | Development | Quote | Contract | Reports | SD Interco Invoice** (default `Quote` with groups Views/Quote/Actions/Master and buttons Search · New · Edit · Amend · Export Quote · Copy to new draft · Global Master List)
+  - Project Management: **... | Home** (Create Project, Add Study, My Studies, My Phases)
+  - Studies & Activities: Studies tab with Search/New/Edit/Close + Add Activity/Log Deviation/Audit Trail + Print/Export
+  - Reports: Development default (Helpers: Show Inspector/Trace Sources, Testing, Mockup Commands)
+  - Dashboard/Home: only the global Service Mode + Development tabs
+- **No hard-coded data anywhere** — everything fetched from MongoDB:
+  - Home > **Recent** now reads `/api/recent-items` (driven by per-operator audit trail of CREATE/UPDATE/VIEW)
+  - Home > **Messages** now reads `/api/audit-trail/recent` (no mock)
+  - Dashboard reads `/api/dashboard/user-view` (4 quadrants: my active studies / activities today / activities next 7 days / my overdue)
+  - Reports reads `/api/reports/catalog`
+- **Search-on-top + Grid-below pattern** for every list page using shared `SearchPanel` + `EsmGrid` components — matches the Windows screenshots ("Search Options" collapsible + "Other Criteria" + "Drag a column header here to group by that column." hint + per-column filter icons).
+- **New / Edit dialogs save to MongoDB** via `POST /api/{collection}/create` and the new record appears in the grid **and** in Home > Recent immediately (audit trail wires it up).
+- **Track-view endpoint** `POST /api/recent-items/track` is called when a user opens a study/sample/etc., so opened items also surface in Home > Recent.
+
+### Iteration 1 — Windows Desktop Shell
+- Dark blue title bar with full window title `WU5V, eSM Stable (... on ITWW007LAP28947) IT/DEV`
+- Sidebar with 18 modules, colored bullet icons, « collapse, active item highlight
+- Single-module-at-a-time navigation (no tab accumulation)
+- Status bar with Connected indicator + env + DB + audit snippet
+
+### Modules (all wired to live MongoDB data + New persistence)
+Home · Audit Trail · Dashboard · Finance (Quote/Contract/Reports/SD Interco Invoice) · Project Management · Reports · Hello World · Study Clients · Eurofins Web Site · Materials · Weighing Sessions · Specimen Management · Storage & Shipments · Capacity Planning · Studies & Activities · Study Templates · Study Configuration · Timesheet
+
+### Backend
+- `/api/auth/{bootstrap,login,me}` (DEV/QA/PROD/AS01 flows + JWT)
+- Generic CRUD `/api/{collection}/{list|<id>|create|update|delete}` for 28 collections
+- `/api/dashboard/kpis`, `/api/dashboard/user-view`, `/api/audit-trail/recent`, `/api/recent-items`, `/api/recent-items/track`, `/api/search/global`, `/api/reports/catalog`, `/api/modules`
+- Auto-seed unchanged (24 studies, 5 clients, 6 materials, 30 samples, 8 contracts, 14 invoices, 5 quotations, etc.)
+
+### Testing
+- **35/35 backend pytest pass** (`/app/backend/tests/backend_test.py` + `test_iteration2_new_endpoints.py`)
+- **Frontend Playwright: 100% critical flows pass** (login, module-ribbon rebuild, new-record persistence end-to-end, Home Recent live updates, sidebar collapse, logout)
+
 - ✅ Dark blue **title bar** with full window title `WU5V, eSM Stable (... on ITWW007LAP28947) IT/DEV`
 - ✅ Quick-access toolbar (Save/Refresh/Undo/Settings) + Minimize/Maximize/Close
 - ✅ **Ribbon top tabs**: Service Mode | Development
