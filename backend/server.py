@@ -564,53 +564,41 @@ async def modules(user=Depends(get_current_user)):
     return {"modules": MODULES}
 
 
-# ---------- Seed ----------
-async def seed() -> None:
-    if await db.operators.count_documents({}) > 0:
-        return
-    log.info("Seeding eSM demo data...")
-
-    # Languages & BUs
-    await db.languages.insert_many(
-        [{"code": "en", "name": "English"}, {"code": "fr", "name": "Français"}, {"code": "de", "name": "Deutsch"}]
-    )
+# ---------- Seed helpers (split per entity for readability) ----------
+async def _seed_languages_and_business_units() -> List[Dict[str, Any]]:
+    await db.languages.insert_many([
+        {"code": "en", "name": "English"},
+        {"code": "fr", "name": "Français"},
+        {"code": "de", "name": "Deutsch"},
+    ])
     bus = [
         {"id": new_id(), "code": "AS-FR", "name": "AgroScience France", "country": "France", "is_deleted": False},
         {"id": new_id(), "code": "AS-DE", "name": "AgroScience Germany", "country": "Germany", "is_deleted": False},
         {"id": new_id(), "code": "PHA-UK", "name": "Pharma Discovery UK", "country": "United Kingdom", "is_deleted": False},
     ]
     await db.business_units.insert_many(bus)
+    return bus
 
+
+async def _seed_operators_and_rights(bus: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     pw_hash = bcrypt.hashpw(b"eurofins123", bcrypt.gensalt()).decode()
     operators = [
         {
-            "id": new_id(),
-            "operator_code": "AS01",
-            "name": "Alex Schmidt",
-            "email": "alex.schmidt@eurofins.example",
-            "title": "Senior Study Director",
-            "password_hash": pw_hash,
-            "business_units": [bus[0]["id"], bus[1]["id"], bus[2]["id"]],
+            "id": new_id(), "operator_code": "AS01", "name": "Alex Schmidt",
+            "email": "alex.schmidt@eurofins.example", "title": "Senior Study Director",
+            "password_hash": pw_hash, "business_units": [b["id"] for b in bus],
             "is_deleted": False,
         },
         {
-            "id": new_id(),
-            "operator_code": "MD02",
-            "name": "Marie Dubois",
-            "email": "marie.dubois@eurofins.example",
-            "title": "Quality Manager",
-            "password_hash": pw_hash,
-            "business_units": [bus[0]["id"]],
+            "id": new_id(), "operator_code": "MD02", "name": "Marie Dubois",
+            "email": "marie.dubois@eurofins.example", "title": "Quality Manager",
+            "password_hash": pw_hash, "business_units": [bus[0]["id"]],
             "is_deleted": False,
         },
         {
-            "id": new_id(),
-            "operator_code": "JM03",
-            "name": "James Miller",
-            "email": "james.miller@eurofins.example",
-            "title": "Lab Technician",
-            "password_hash": pw_hash,
-            "business_units": [bus[2]["id"]],
+            "id": new_id(), "operator_code": "JM03", "name": "James Miller",
+            "email": "james.miller@eurofins.example", "title": "Lab Technician",
+            "password_hash": pw_hash, "business_units": [bus[2]["id"]],
             "is_deleted": False,
         },
     ]
@@ -618,281 +606,239 @@ async def seed() -> None:
     await db.rights.insert_many(
         [{"operator_code": o["operator_code"], "right": r} for o in operators for r in ["READ", "WRITE", "APPROVE"]]
     )
+    return operators
 
-    # Clients
-    clients = []
-    for i, n in enumerate(["BASF SE", "Bayer CropScience", "Syngenta AG", "Corteva Agriscience", "FMC Corp"]):
-        clients.append(
-            {
-                "id": new_id(),
-                "client_code": f"CL{1001 + i}",
-                "name": n,
-                "country": ["DE", "DE", "CH", "US", "US"][i],
-                "vat": f"VAT{10001 + i}",
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-        )
+
+async def _seed_clients() -> List[Dict[str, Any]]:
+    names = ["BASF SE", "Bayer CropScience", "Syngenta AG", "Corteva Agriscience", "FMC Corp"]
+    countries = ["DE", "DE", "CH", "US", "US"]
+    clients = [
+        {
+            "id": new_id(), "client_code": f"CL{1001 + i}", "name": n,
+            "country": countries[i], "vat": f"VAT{10001 + i}",
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i, n in enumerate(names)
+    ]
     await db.clients.insert_many(clients)
+    return clients
 
-    # Studies
+
+async def _seed_studies(clients: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     statuses = ["Active", "Draft", "On Hold", "Completed", "Archived"]
     types = ["Residue", "Efficacy", "Toxicology", "Ecotox", "Metabolism"]
-    studies = []
-    for i in range(24):
-        studies.append(
-            {
-                "id": new_id(),
-                "study_code": f"S2026-{2001 + i}",
-                "title": f"{types[i % len(types)]} Study #{i + 1}",
-                "client_code": clients[i % len(clients)]["client_code"],
-                "client_name": clients[i % len(clients)]["name"],
-                "study_type": types[i % len(types)],
-                "status": statuses[i % len(statuses)],
-                "year": 2026,
-                "start_date": "2026-01-15",
-                "end_date": "2026-12-30",
-                "director": operators[0]["operator_code"],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-        )
+    studies = [
+        {
+            "id": new_id(), "study_code": f"S2026-{2001 + i}",
+            "title": f"{types[i % len(types)]} Study #{i + 1}",
+            "client_code": clients[i % len(clients)]["client_code"],
+            "client_name": clients[i % len(clients)]["name"],
+            "study_type": types[i % len(types)],
+            "status": statuses[i % len(statuses)],
+            "year": 2026, "start_date": "2026-01-15", "end_date": "2026-12-30",
+            "director": operators[0]["operator_code"],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(24)
+    ]
     await db.studies.insert_many(studies)
+    return studies
 
-    # Activities
-    acts = []
-    for s in studies[:12]:
-        for j in range(3):
-            acts.append(
-                {
-                    "id": new_id(),
-                    "activity_code": f"{s['study_code']}-A{j + 1}",
-                    "study_id": s["id"],
-                    "study_code": s["study_code"],
-                    "name": ["Field Phase", "Lab Analysis", "Report Drafting"][j],
-                    "status": ["In Progress", "Planned", "Planned"][j],
-                    "workload_h": [120, 80, 40][j],
-                    "start_date": "2026-02-01",
-                    "end_date": "2026-04-30",
-                    "is_deleted": False,
-                    "created_on": now_iso(),
-                }
-            )
+
+async def _seed_activities(studies: List[Dict[str, Any]]) -> None:
+    names = ["Field Phase", "Lab Analysis", "Report Drafting"]
+    statuses = ["In Progress", "Planned", "Planned"]
+    hours = [120, 80, 40]
+    acts = [
+        {
+            "id": new_id(), "activity_code": f"{s['study_code']}-A{j + 1}",
+            "study_id": s["id"], "study_code": s["study_code"],
+            "name": names[j], "status": statuses[j], "workload_h": hours[j],
+            "start_date": "2026-02-01", "end_date": "2026-04-30",
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for s in studies[:12] for j in range(3)
+    ]
     await db.activities.insert_many(acts)
 
-    # Deviations
+
+async def _seed_deviations(studies: List[Dict[str, Any]]) -> None:
     devs = [
         {
-            "id": new_id(),
-            "code": f"DEV-{i + 1001}",
+            "id": new_id(), "code": f"DEV-{i + 1001}",
             "study_code": studies[i % len(studies)]["study_code"],
             "category": ["Protocol", "GLP", "Equipment"][i % 3],
             "reason": "Temperature excursion in storage room",
             "impact": ["Low", "Medium", "High"][i % 3],
             "status": ["Open", "In Review", "Closed"][i % 3],
-            "is_deleted": False,
-            "created_on": now_iso(),
+            "is_deleted": False, "created_on": now_iso(),
         }
         for i in range(10)
     ]
     await db.deviations.insert_many(devs)
 
-    # Materials
-    mats = []
-    for i, n in enumerate(["Glyphosate", "Atrazine", "Acetone", "Methanol", "Sodium Chloride", "Buffer pH 7"]):
-        mats.append(
-            {
-                "id": new_id(),
-                "material_code": f"M-{500 + i}",
-                "name": n,
-                "category": "Chemical",
-                "batch": f"BCH{2026000 + i}",
-                "expiry": "2027-06-30",
-                "ghs_class": ["GHS07", "GHS08", "GHS02"][i % 3],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-        )
-    await db.materials.insert_many(mats)
-    await db.hazards.insert_many(
-        [
-            {"id": new_id(), "code": c, "name": n, "is_deleted": False, "created_on": now_iso()}
-            for c, n in [
-                ("GHS01", "Explosive"),
-                ("GHS02", "Flammable"),
-                ("GHS06", "Toxic"),
-                ("GHS07", "Harmful"),
-                ("GHS08", "Health Hazard"),
-                ("GHS09", "Environmental Hazard"),
-            ]
-        ]
-    )
 
-    # Samples
-    samples = []
-    for i in range(30):
-        samples.append(
-            {
-                "id": new_id(),
-                "sample_code": f"SMP-{60000 + i}",
-                "client_code": clients[i % len(clients)]["client_code"],
-                "study_code": studies[i % len(studies)]["study_code"],
-                "matrix": ["Soil", "Water", "Plant", "Blood"][i % 4],
-                "status": ["Received", "In Storage", "Tested", "Archived"][i % 4],
-                "priority": ["Normal", "High", "Urgent"][i % 3],
-                "received_on": "2026-02-01",
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-        )
+async def _seed_materials_and_hazards() -> None:
+    names = ["Glyphosate", "Atrazine", "Acetone", "Methanol", "Sodium Chloride", "Buffer pH 7"]
+    mats = [
+        {
+            "id": new_id(), "material_code": f"M-{500 + i}", "name": n, "category": "Chemical",
+            "batch": f"BCH{2026000 + i}", "expiry": "2027-06-30",
+            "ghs_class": ["GHS07", "GHS08", "GHS02"][i % 3],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i, n in enumerate(names)
+    ]
+    await db.materials.insert_many(mats)
+    await db.hazards.insert_many([
+        {"id": new_id(), "code": c, "name": n, "is_deleted": False, "created_on": now_iso()}
+        for c, n in [
+            ("GHS01", "Explosive"), ("GHS02", "Flammable"), ("GHS06", "Toxic"),
+            ("GHS07", "Harmful"), ("GHS08", "Health Hazard"), ("GHS09", "Environmental Hazard"),
+        ]
+    ])
+
+
+async def _seed_specimens(clients: List[Dict[str, Any]], studies: List[Dict[str, Any]]) -> None:
+    samples = [
+        {
+            "id": new_id(), "sample_code": f"SMP-{60000 + i}",
+            "client_code": clients[i % len(clients)]["client_code"],
+            "study_code": studies[i % len(studies)]["study_code"],
+            "matrix": ["Soil", "Water", "Plant", "Blood"][i % 4],
+            "status": ["Received", "In Storage", "Tested", "Archived"][i % 4],
+            "priority": ["Normal", "High", "Urgent"][i % 3],
+            "received_on": "2026-02-01", "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(30)
+    ]
     await db.samples.insert_many(samples)
 
-    # Containers & Shipments
-    await db.containers.insert_many(
-        [
-            {
-                "id": new_id(),
-                "container_code": f"C-{700 + i}",
-                "type": ["Vial", "Tube", "Box", "Bag"][i % 4],
-                "location": f"Freezer-{(i % 6) + 1}",
-                "temperature_c": [-80, -20, 4, 25][i % 4],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(15)
-        ]
-    )
-    await db.shipments.insert_many(
-        [
-            {
-                "id": new_id(),
-                "tracking_number": f"DHL{900000 + i}",
-                "destination": ["Mainz, DE", "Lyon, FR", "Cambridge, UK"][i % 3],
-                "carrier": ["DHL", "FedEx", "UPS"][i % 3],
-                "sent_on": "2026-02-10",
-                "status": ["In Transit", "Delivered", "Pending"][i % 3],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(8)
-        ]
-    )
-    await db.weighings.insert_many(
-        [
-            {
-                "id": new_id(),
-                "session_code": f"WS-{4000 + i}",
-                "operator_code": operators[i % len(operators)]["operator_code"],
-                "balance": f"Mettler-{i + 1}",
-                "samples_count": (i + 3) * 2,
-                "started_on": "2026-02-12T08:30:00",
-                "status": ["Open", "Completed", "Calibrating"][i % 3],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(6)
-        ]
-    )
 
-    # Finance
-    await db.contracts.insert_many(
-        [
-            {
-                "id": new_id(),
-                "contract_code": f"CT-{3000 + i}",
-                "client_code": clients[i % len(clients)]["client_code"],
-                "client_name": clients[i % len(clients)]["name"],
-                "value": (i + 1) * 125000.0,
-                "currency": "EUR",
-                "status": ["Active", "Draft", "Closed"][i % 3],
-                "signed_on": "2026-01-10",
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(8)
-        ]
-    )
-    await db.invoices.insert_many(
-        [
-            {
-                "id": new_id(),
-                "invoice_code": f"INV-{6000 + i}",
-                "client_code": clients[i % len(clients)]["client_code"],
-                "client_name": clients[i % len(clients)]["name"],
-                "amount": (i + 1) * 18500.0,
-                "tax": (i + 1) * 18500.0 * 0.2,
-                "total": (i + 1) * 18500.0 * 1.2,
-                "currency": "EUR",
-                "status": ["Pending", "Paid", "Overdue", "Sent"][i % 4],
-                "issued_on": "2026-02-01",
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(14)
-        ]
-    )
-    await db.quotations.insert_many(
-        [
-            {
-                "id": new_id(),
-                "quote_code": f"Q-{8000 + i}",
-                "client_code": clients[i % len(clients)]["client_code"],
-                "total": (i + 1) * 42000.0,
-                "valid_until": "2026-06-30",
-                "status": ["Sent", "Accepted", "Draft"][i % 3],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i in range(5)
-        ]
-    )
+async def _seed_storage_and_logistics(operators: List[Dict[str, Any]]) -> None:
+    await db.containers.insert_many([
+        {
+            "id": new_id(), "container_code": f"C-{700 + i}",
+            "type": ["Vial", "Tube", "Box", "Bag"][i % 4],
+            "location": f"Freezer-{(i % 6) + 1}",
+            "temperature_c": [-80, -20, 4, 25][i % 4],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(15)
+    ])
+    await db.shipments.insert_many([
+        {
+            "id": new_id(), "tracking_number": f"DHL{900000 + i}",
+            "destination": ["Mainz, DE", "Lyon, FR", "Cambridge, UK"][i % 3],
+            "carrier": ["DHL", "FedEx", "UPS"][i % 3],
+            "sent_on": "2026-02-10",
+            "status": ["In Transit", "Delivered", "Pending"][i % 3],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(8)
+    ])
+    await db.weighings.insert_many([
+        {
+            "id": new_id(), "session_code": f"WS-{4000 + i}",
+            "operator_code": operators[i % len(operators)]["operator_code"],
+            "balance": f"Mettler-{i + 1}", "samples_count": (i + 3) * 2,
+            "started_on": "2026-02-12T08:30:00",
+            "status": ["Open", "Completed", "Calibrating"][i % 3],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(6)
+    ])
 
-    # Timesheet
-    await db.timesheets.insert_many(
-        [
-            {
-                "id": new_id(),
-                "week_start": "2026-02-10",
-                "operator_code": op["operator_code"],
-                "total_hours": 38 + i,
-                "status": "Submitted",
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i, op in enumerate(operators)
-        ]
-    )
 
-    # Projects
-    await db.projects.insert_many(
-        [
-            {
-                "id": new_id(),
-                "project_code": f"P-{500 + i}",
-                "name": f"Project {n}",
-                "leader": operators[i % len(operators)]["operator_code"],
-                "status": ["Active", "Planned", "Closed"][i % 3],
-                "is_deleted": False,
-                "created_on": now_iso(),
-            }
-            for i, n in enumerate(["Mercury", "Apollo", "Atlas", "Orion"])
-        ]
-    )
+async def _seed_finance(clients: List[Dict[str, Any]]) -> None:
+    await db.contracts.insert_many([
+        {
+            "id": new_id(), "contract_code": f"CT-{3000 + i}",
+            "client_code": clients[i % len(clients)]["client_code"],
+            "client_name": clients[i % len(clients)]["name"],
+            "value": (i + 1) * 125000.0, "currency": "EUR",
+            "status": ["Active", "Draft", "Closed"][i % 3],
+            "signed_on": "2026-01-10",
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(8)
+    ])
+    await db.invoices.insert_many([
+        {
+            "id": new_id(), "invoice_code": f"INV-{6000 + i}",
+            "client_code": clients[i % len(clients)]["client_code"],
+            "client_name": clients[i % len(clients)]["name"],
+            "amount": (i + 1) * 18500.0,
+            "tax": (i + 1) * 18500.0 * 0.2,
+            "total": (i + 1) * 18500.0 * 1.2,
+            "currency": "EUR",
+            "status": ["Pending", "Paid", "Overdue", "Sent"][i % 4],
+            "issued_on": "2026-02-01",
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(14)
+    ])
+    await db.quotations.insert_many([
+        {
+            "id": new_id(), "quote_code": f"Q-{8000 + i}",
+            "client_code": clients[i % len(clients)]["client_code"],
+            "total": (i + 1) * 42000.0, "valid_until": "2026-06-30",
+            "status": ["Sent", "Accepted", "Draft"][i % 3],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i in range(5)
+    ])
 
-    # Audit seed
-    await db.audit_trail.insert_many(
-        [
-            {
-                "id": new_id(),
-                "operator_code": "SYSTEM",
-                "action": "SEED",
-                "module": "System",
-                "details": "Initial demo data seeded",
-                "timestamp": now_iso(),
-            }
-        ]
-    )
 
+async def _seed_workforce(operators: List[Dict[str, Any]]) -> None:
+    await db.timesheets.insert_many([
+        {
+            "id": new_id(), "week_start": "2026-02-10",
+            "operator_code": op["operator_code"],
+            "total_hours": 38 + i, "status": "Submitted",
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i, op in enumerate(operators)
+    ])
+    await db.projects.insert_many([
+        {
+            "id": new_id(), "project_code": f"P-{500 + i}", "name": f"Project {n}",
+            "leader": operators[i % len(operators)]["operator_code"],
+            "status": ["Active", "Planned", "Closed"][i % 3],
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for i, n in enumerate(["Mercury", "Apollo", "Atlas", "Orion"])
+    ])
+
+
+async def _seed_initial_audit_event() -> None:
+    await db.audit_trail.insert_one({
+        "id": new_id(),
+        "operator_code": "SYSTEM",
+        "action": "SEED",
+        "module": "System",
+        "details": "Initial demo data seeded",
+        "timestamp": now_iso(),
+    })
+
+
+# ---------- Seed orchestrator ----------
+async def seed() -> None:
+    if await db.operators.count_documents({}) > 0:
+        return
+    log.info("Seeding eSM demo data...")
+    bus = await _seed_languages_and_business_units()
+    operators = await _seed_operators_and_rights(bus)
+    clients = await _seed_clients()
+    studies = await _seed_studies(clients, operators)
+    await _seed_activities(studies)
+    await _seed_deviations(studies)
+    await _seed_materials_and_hazards()
+    await _seed_specimens(clients, studies)
+    await _seed_storage_and_logistics(operators)
+    await _seed_finance(clients)
+    await _seed_workforce(operators)
+    await _seed_initial_audit_event()
     log.info("Seeding complete.")
 
 
