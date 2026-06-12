@@ -28,8 +28,49 @@ JWT_SECRET = os.environ.get("JWT_SECRET", "eurofins-esm-dev-secret-key-change-in
 JWT_ALG = "HS256"
 JWT_TTL_HOURS = 12
 
-app = FastAPI(title="Eurofins eSM API", version="1.0.0")
+app = FastAPI(
+    title="Eurofins eSM API",
+    version="1.1.0",
+    description=(
+        "**Eurofins eSM (Electronic Study Management)** - Enterprise LIMS backend.\n\n"
+        "MongoDB-backed FastAPI service mirroring the `Eurodat507_EU_ESM_AS10` SQL Server schema.\n\n"
+        "## Key concepts\n"
+        "- **Auth**: JWT bearer tokens issued by `/api/auth/login` (12h TTL).\n"
+        "- **Generic CRUD**: every business collection is exposed via "
+        "`/api/{collection}/list|create|{id}` (whitelisted in `LIST_COLLECTIONS`).\n"
+        "- **Aggregates**: `/api/studies/{id}/detail` returns the full study graph in one call.\n"
+        "- **Audit Trail**: every write is recorded in `audit_trail` and surfaced via `/api/audit-trail/recent`.\n\n"
+        "Auth: send `Authorization: Bearer <token>` for every endpoint except `/auth/login`, "
+        "`/auth/bootstrap`, `/health`."
+    ),
+    openapi_tags=[
+        {"name": "Auth", "description": "Login, bootstrap, identity."},
+        {"name": "Dashboard", "description": "KPI tiles, recent items, user-view panes."},
+        {"name": "Studies", "description": "Studies, activities, deviations, audits."},
+        {"name": "CRUD", "description": "Generic per-collection list / get / create / update / delete."},
+        {"name": "Search", "description": "Global cross-collection search."},
+        {"name": "System", "description": "Health & meta."},
+    ],
+)
 api = APIRouter(prefix="/api")
+
+
+@app.get("/api/health", tags=["System"])
+async def health() -> Dict[str, Any]:
+    """Liveness probe. Reports DB connectivity + seed version."""
+    try:
+        await db.command("ping")
+        meta = await db.meta.find_one({"id": "seed-marker"}, {"_id": 0})
+        return {
+            "status": "ok",
+            "service": "eurofins-esm-api",
+            "version": "1.1.0",
+            "db": "up",
+            "seed_version": (meta or {}).get("seed_version"),
+            "timestamp": now_iso(),
+        }
+    except Exception as exc:
+        return {"status": "degraded", "db": "down", "error": str(exc), "timestamp": now_iso()}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("esm")
@@ -172,7 +213,7 @@ async def _build_login_response(
 
 
 # ---------- Auth ----------
-@api.post("/auth/login", response_model=Token)
+@api.post("/auth/login", response_model=Token, tags=["Auth"])
 async def login(body: LoginIn) -> Token:
     op, bu = await _resolve_operator_and_bu(body)
     env = body.environment.upper()
