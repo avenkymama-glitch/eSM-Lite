@@ -1,80 +1,111 @@
 import React, { useEffect, useState } from "react";
-import SmartGrid from "../components/SmartGrid";
 import { api } from "../lib/api";
-import { Card } from "../components/ui/card";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "../components/ui/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-
-const STATUS_TONE = {
-  Active: "bg-emerald-100 text-emerald-800 border-emerald-300",
-  Draft: "bg-slate-100 text-slate-700 border-slate-300",
-  "On Hold": "bg-amber-100 text-amber-800 border-amber-300",
-  Completed: "bg-blue-100 text-blue-800 border-blue-300",
-  Archived: "bg-slate-200 text-slate-600 border-slate-300",
-};
-
-function StatusPill({ value }) {
-  const cls = STATUS_TONE[value] || "bg-slate-100 text-slate-700 border-slate-300";
-  return <span className={`px-1.5 py-0.5 text-[10px] border rounded-sm mono ${cls}`}>{value}</span>;
-}
+import SearchPanel from "../components/SearchPanel";
+import EsmGrid from "../components/EsmGrid";
+import NewRecordDialog from "../components/NewRecordDialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
 
 export default function StudiesActivitiesPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState([]);
+  const [operators, setOperators] = useState([]);
+  const [newOpen, setNewOpen] = useState(false);
   const [active, setActive] = useState(null);
   const [activities, setActivities] = useState([]);
 
-  useEffect(() => {
+  const refresh = (f = {}) => {
     setLoading(true);
-    api.get("/studies/list", { params: { page_size: 200 } }).then(({ data }) => {
-      setRows(data.items || []);
+    api.get("/studies/list", { params: { page_size: 500, q: f.keyword } }).then(({ data }) => {
+      let items = data.items || [];
+      if (f.client) items = items.filter((r) => r.client_code === f.client);
+      if (f.status) items = items.filter((r) => r.status === f.status);
+      if (f.study_type) items = items.filter((r) => r.study_type === f.study_type);
+      if (f.year) items = items.filter((r) => String(r.year) === String(f.year));
+      setRows(items);
       setLoading(false);
     });
+  };
+  useEffect(() => {
+    refresh();
+    api.get("/clients/list", { params: { page_size: 500 } }).then(({ data }) => setClients(data.items || []));
+    api.get("/operators/list").then(({ data }) => setOperators(data.items || []));
   }, []);
 
   useEffect(() => {
-    if (!active) return;
-    api.get("/activities/list", { params: { page_size: 200, q: active.study_code } }).then(({ data }) =>
-      setActivities((data.items || []).filter((a) => a.study_code === active.study_code))
+    const h = (e) => {
+      if (e.detail.key === "studies.new") setNewOpen(true);
+      if (e.detail.key === "studies.search") refresh();
+    };
+    document.addEventListener("esm:action", h);
+    return () => document.removeEventListener("esm:action", h);
+  });
+
+  const openStudy = (r) => {
+    setActive(r);
+    api.post("/recent-items/track", { collection: "studies", id: r.id });
+    api.get("/activities/list", { params: { page_size: 500 } }).then(({ data }) =>
+      setActivities((data.items || []).filter((a) => a.study_code === r.study_code))
     );
-  }, [active]);
+  };
 
   const columns = [
-    { key: "study_code", label: "Study Code", mono: true, width: 140 },
-    { key: "title", label: "Title", width: 280 },
+    { key: "study_code", label: "Study Code", mono: true, width: 130 },
+    { key: "title", label: "Title", width: 240 },
     { key: "client_name", label: "Client", width: 180 },
     { key: "study_type", label: "Type", width: 110 },
-    { key: "status", label: "Status", render: (r) => <StatusPill value={r.status} />, width: 100 },
+    { key: "status", label: "Status", width: 100 },
     { key: "start_date", label: "Start", mono: true, width: 110 },
     { key: "end_date", label: "End", mono: true, width: 110 },
     { key: "director", label: "Director", mono: true, width: 90 },
   ];
 
   return (
-    <div className="h-full flex flex-col" data-testid="studies-activities-page">
-      <SmartGrid
-        testid="studies-grid"
-        columns={columns}
-        rows={rows}
-        loading={loading}
-        onRowClick={setActive}
-        facets={[
-          { key: "status", label: "Status" },
-          { key: "study_type", label: "Type" },
-          { key: "client_name", label: "Client" },
+    <div className="h-full flex flex-col workspace overflow-auto" data-testid="studies-activities-page">
+      <div className="px-4 pt-4 pb-2">
+        <h1 className="text-[20px] font-semibold text-slate-800">Search Studies</h1>
+      </div>
+      <div className="px-4 space-y-3 pb-4">
+        <SearchPanel
+          keywordField="keyword"
+          keywordExample="Example: S2026-2001"
+          fields={[
+            { key: "client", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+            { key: "status", label: "Status", type: "select", options: ["Active", "Draft", "On Hold", "Completed", "Archived"] },
+            { key: "study_type", label: "Type", type: "select", options: ["Residue", "Efficacy", "Toxicology", "Ecotox", "Metabolism"] },
+            { key: "year", label: "Year" },
+          ]}
+          onSearch={refresh}
+          onReset={() => refresh()}
+        />
+        <EsmGrid testid="studies-grid" columns={columns} rows={rows} loading={loading} onRowClick={openStudy} />
+      </div>
+
+      <NewRecordDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        title="New Study"
+        collection="studies"
+        fields={[
+          { key: "study_code", label: "Study Code", required: true, placeholder: "S2026-3001" },
+          { key: "title", label: "Title", required: true },
+          { key: "client_code", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+          { key: "client_name", label: "Client Name" },
+          { key: "study_type", label: "Type", type: "select", options: ["Residue", "Efficacy", "Toxicology", "Ecotox", "Metabolism"] },
+          { key: "status", label: "Status", type: "select", options: ["Draft", "Active", "On Hold", "Completed", "Archived"] },
+          { key: "year", label: "Year", type: "number" },
+          { key: "start_date", label: "Start Date", type: "date" },
+          { key: "end_date", label: "End Date", type: "date" },
+          { key: "director", label: "Director", type: "select", options: operators.map((o) => ({ value: o.operator_code, label: `${o.operator_code} — ${o.name}` })) },
         ]}
+        onSaved={() => refresh()}
       />
+
       <Sheet open={!!active} onOpenChange={(o) => !o && setActive(null)}>
         <SheetContent className="w-[640px] sm:max-w-[640px]" data-testid="study-detail-sheet">
           <SheetHeader>
-            <SheetTitle className="text-lg">
-              <span className="mono text-[#0056B3]">{active?.study_code}</span> — {active?.title}
-            </SheetTitle>
+            <SheetTitle><span className="mono text-[#1565c0]">{active?.study_code}</span> — {active?.title}</SheetTitle>
           </SheetHeader>
           {active && (
             <Tabs defaultValue="header" className="mt-4">
@@ -84,62 +115,32 @@ export default function StudiesActivitiesPage() {
                 <TabsTrigger value="deviations">Deviations</TabsTrigger>
                 <TabsTrigger value="audits">Audits</TabsTrigger>
               </TabsList>
-              <TabsContent value="header" className="mt-4">
-                <Card className="p-4 text-xs space-y-2 rounded-sm">
-                  {[
-                    ["Study Code", active.study_code],
-                    ["Title", active.title],
-                    ["Client", `${active.client_name} (${active.client_code})`],
-                    ["Type", active.study_type],
-                    ["Status", <StatusPill value={active.status} />],
-                    ["Year", active.year],
-                    ["Period", `${active.start_date} → ${active.end_date}`],
-                    ["Director", active.director],
-                  ].map(([k, v]) => (
-                    <div key={k} className="grid grid-cols-3 gap-2 border-b border-slate-100 py-1">
-                      <div className="text-slate-500 uppercase tracking-wider text-[10px]">{k}</div>
-                      <div className="col-span-2 mono">{v}</div>
-                    </div>
-                  ))}
-                </Card>
+              <TabsContent value="header" className="mt-4 text-xs space-y-1">
+                {Object.entries(active).filter(([k]) => !["_id","is_deleted","row_version"].includes(k)).map(([k, v]) => (
+                  <div key={k} className="grid grid-cols-3 border-b border-[#eee8d4] py-1">
+                    <div className="text-slate-500 uppercase text-[10px] tracking-wider">{k}</div>
+                    <div className="col-span-2 mono">{String(v)}</div>
+                  </div>
+                ))}
               </TabsContent>
-              <TabsContent value="activities" className="mt-4">
-                <table className="grid-table">
-                  <thead>
-                    <tr>
-                      <th>Activity</th>
-                      <th>Name</th>
-                      <th>Status</th>
-                      <th>Hours</th>
-                    </tr>
-                  </thead>
+              <TabsContent value="activities">
+                <table className="grid-table mt-2">
+                  <thead><tr><th>Activity</th><th>Name</th><th>Status</th><th>Hours</th></tr></thead>
                   <tbody>
                     {activities.map((a) => (
                       <tr key={a.id}>
                         <td className="mono">{a.activity_code}</td>
                         <td>{a.name}</td>
-                        <td>
-                          <StatusPill value={a.status} />
-                        </td>
+                        <td>{a.status}</td>
                         <td className="mono">{a.workload_h}h</td>
                       </tr>
                     ))}
-                    {activities.length === 0 && (
-                      <tr>
-                        <td colSpan={4} className="text-center text-slate-500 py-4">
-                          No activities.
-                        </td>
-                      </tr>
-                    )}
+                    {activities.length === 0 && <tr><td colSpan={4} className="text-center text-slate-500 py-4">No activities.</td></tr>}
                   </tbody>
                 </table>
               </TabsContent>
-              <TabsContent value="deviations" className="mt-4">
-                <div className="text-xs text-slate-500 italic">No deviations linked to this study.</div>
-              </TabsContent>
-              <TabsContent value="audits" className="mt-4">
-                <div className="text-xs text-slate-500 italic">Audit entries appear in the Audit Trail module.</div>
-              </TabsContent>
+              <TabsContent value="deviations" className="text-[12px] text-slate-500 mt-4 italic">No deviations linked.</TabsContent>
+              <TabsContent value="audits" className="text-[12px] text-slate-500 mt-4 italic">See Audit Trail module for full history.</TabsContent>
             </Tabs>
           )}
         </SheetContent>

@@ -1,70 +1,83 @@
-import React from "react";
-import { Card } from "../components/ui/card";
-import { Wrench } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import SearchPanel from "../components/SearchPanel";
+import EsmGrid from "../components/EsmGrid";
 
-const MODULE_INFO = {
+const STUB_META = {
   "capacity-planning": {
     title: "Capacity Planning",
-    desc: "Resource planning, workload distribution and ghost activity templates.",
-    sections: ["Resource Planner", "Ghost Activities", "Operator Availability"],
-  },
-  "project-management": {
-    title: "Project Management",
-    desc: "Cross-study project tracking with leaders and milestones.",
-    sections: ["Project List", "Project Detail", "Milestones"],
-  },
-  reports: {
-    title: "Reports",
-    desc: "Generate, schedule and download regulatory and operational reports.",
-    sections: ["Report Generator", "Scheduled Reports", "Run History"],
+    collection: "capacity",
+    fields: [{ key: "code", label: "Code" }],
+    columns: [
+      { key: "code", label: "Code", mono: true, width: 120 },
+      { key: "name", label: "Name", width: 200 },
+      { key: "created_on", label: "Created", mono: true, width: 160 },
+    ],
   },
   "study-templates": {
     title: "Study Templates",
-    desc: "Manage reusable activity templates for repeatable study types.",
-    sections: ["Template Library", "Versioning", "Publishing"],
+    collection: "study_templates",
+    fields: [{ key: "code", label: "Template Code" }],
+    columns: [
+      { key: "code", label: "Code", mono: true, width: 120 },
+      { key: "name", label: "Name", width: 220 },
+      { key: "created_on", label: "Created", mono: true, width: 160 },
+    ],
   },
   "study-configuration": {
     title: "Study Configuration",
-    desc: "Configure study types, trial types and reference tables.",
-    sections: ["Study Types", "Activity Categories", "Trial Types"],
+    collection: "study_types",
+    fields: [{ key: "code", label: "Type Code" }],
+    columns: [
+      { key: "code", label: "Code", mono: true, width: 120 },
+      { key: "name", label: "Name", width: 220 },
+    ],
   },
   "eurofins-websites": {
     title: "Eurofins WebSites",
-    desc: "Quick-launch directory for sister Eurofins web portals.",
-    sections: ["Bookmarks", "SSO Targets"],
+    collection: "websites",
+    fields: [],
+    columns: [
+      { key: "code", label: "Code", mono: true, width: 120 },
+      { key: "name", label: "Name", width: 220 },
+    ],
   },
   "hello-world": {
     title: "Hello World",
-    desc: "Plugin scaffold for new module development.",
-    sections: ["Demo Page"],
+    collection: "hello",
+    fields: [],
+    columns: [{ key: "code", label: "Code", mono: true, width: 120 }, { key: "name", label: "Name", width: 200 }],
   },
 };
 
 export default function GenericModule({ moduleKey }) {
-  const info = MODULE_INFO[moduleKey] || { title: moduleKey, desc: "", sections: [] };
+  const meta = STUB_META[moduleKey] || { title: moduleKey, collection: null, fields: [], columns: [] };
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const refresh = (f = {}) => {
+    if (!meta.collection) return;
+    setLoading(true);
+    api.get(`/${meta.collection}/list`, { params: { page_size: 200, q: f.keyword } })
+      .then(({ data }) => { setRows(data.items || []); setLoading(false); })
+      .catch(() => { setRows([]); setLoading(false); });
+  };
+  useEffect(refresh, [meta.collection]);
+
   return (
-    <div className="h-full overflow-auto p-6 bg-slate-50" data-testid={`generic-${moduleKey}`}>
-      <div className="max-w-3xl">
-        <h2 className="text-xl font-semibold tracking-tight">{info.title}</h2>
-        <p className="text-sm text-slate-500 mt-1">{info.desc}</p>
-        <Card className="mt-6 p-6 rounded-sm border-dashed">
-          <div className="flex items-start gap-3">
-            <div className="size-10 rounded-sm bg-slate-100 grid place-items-center">
-              <Wrench className="size-5 text-slate-500" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">Module scaffolded</div>
-              <p className="text-xs text-slate-500 mt-1">
-                Pages defined: {info.sections.join(" · ")}. CRUD endpoints are available under /api.
-              </p>
-              <ul className="mt-3 text-xs text-slate-600 list-disc pl-5 space-y-1">
-                {info.sections.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </Card>
+    <div className="h-full flex flex-col workspace overflow-auto" data-testid={`generic-${moduleKey}`}>
+      <div className="px-4 pt-4 pb-2">
+        <h1 className="text-[20px] font-semibold text-slate-800">Search {meta.title}</h1>
+      </div>
+      <div className="px-4 space-y-3 pb-4">
+        <SearchPanel
+          keywordField="keyword"
+          keywordExample="Type a code or name"
+          fields={meta.fields}
+          onSearch={refresh}
+          onReset={() => refresh()}
+        />
+        <EsmGrid testid={`${moduleKey}-grid`} columns={meta.columns} rows={rows} loading={loading} emptyText="No records." />
       </div>
     </div>
   );

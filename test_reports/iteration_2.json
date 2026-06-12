@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration-2 testing of Eurofins eSM. New endpoints (/api/recent-items, /api/recent-items/track, /api/dashboard/user-view, /api/reports/catalog) and module-specific ribbon behavior fully verified. Backend: 35/35 pytest tests pass (9 new tests for iteration-2 endpoints + 26 carried regression tests). Frontend Playwright covered: (a) DEV login no-password → /shell/home, (b) Home > Recent reads /api/recent-items (per-operator audit-trail derived) — initially empty, then populated with newly-created TEST_Q26-PWT-01 quote + TEST_P-PWT-999 project after creation, (c) Home > Messages renders 27 real audit-trail rows from /api/audit-trail/recent (no mock data), (d) Ribbon REBUILDS per module: Finance shows 'Service Mode|Development|Quote|Contract|Reports|SD Interco Invoice' with Quote default + groups Views/Quote/Actions/Master (Search, New, Edit, Amend, Export Quote, Copy to new draft, Global Master List); Project Management shows 'Service Mode|Development|Home' with Create Project/Add Study/My Studies/My Phases group; Dashboard + Reports modules show only Service Mode + Development tabs; (e) New Quotation dialog → save → persists + appears in grid + appears in Home>Recent (full e2e persistence verified); same for New Project; (f) Contract tab swap → 'Search Contracts', SD Interco Invoice tab → 'Search Invoices'; (g) Dashboard 4-quadrant headings all present (My active studies / Activities planned today / Activities planned during the 7 next days / My overdue activities); (h) Studies grid shows 24 seeded rows; (i) All 12 generic modules load without crash; (j) Sidebar collapse/expand works; (k) Logout via title-close returns to /login. App matches the Windows eSM screenshots faithfully.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/{collection}/create", "issue": "Returns HTTP 200 instead of conventional 201 Created (carried from iteration 1, non-blocking)"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_iteration2_new_endpoints.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 884 lines — getting close to the 700-line guideline; consider splitting into auth/dashboard/generic-crud/seed routers next iteration.",
+    "/api/recent-items dedup key uses audit_trail.details verbatim (\"collection:id\"). If the same item is touched many times, only the most-recent audit row keeps it in the list — works correctly. However if a doc is soft-deleted, it silently drops from recent (good) but no indicator that the user saw it before; minor UX edge case.",
+    "Generic POST /create still returns 200 not 201; PUT/DELETE return 200 (consistent). No Pydantic validation on the generic CRUD body — every JSON shape is accepted (acceptable for LIMS scaffolding).",
+    "Sidebar.jsx still hard-codes the 18 module list locally rather than consuming GET /api/modules — drift risk between FE and server MODULES list. Same observation as iteration 1.",
+    "JWT_SECRET still falls back to a baked dev secret; PROD deploy should require explicit env override (fail-fast).",
+    "Frontend Login DEMO accounts panel is still visible in plain text — fine for preview, gate behind env flag for production builds."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration2_new_endpoints.py (new)"
+  ],
+  "success_rate": {"backend": "100% (35/35)", "frontend": "100% (all critical flows verified)"},
+  "test_credentials": "DEV: AS01 + any BU (no password). PROD/AS01: AS01/MD02/JM03 + password=eurofins123.",
+  "seed_data_creation": "None — backend auto-seed unchanged. Playwright test created TEST_Q26-PWT-01 (Playwright Test Quote) + TEST_P-PWT-999 (PW Test Project) for persistence verification; left in DB to demonstrate Home > Recent population.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run `pytest /app/backend/tests/ -v --junitxml=/app/test_reports/pytest/pytest_results.xml` — 35 tests should pass. Critical guard rails: (1) Module-specific ribbons MUST rebuild on navigation (Finance: Quote/Contract/Reports/SD Interco Invoice, PM: Home, Dashboard/Reports: only global tabs). (2) Home>Recent must NOT be hard-coded — driven by /api/recent-items derived from audit_trail CREATE/UPDATE/VIEW for current operator. (3) Home>Messages must NOT be hard-coded — driven by /api/audit-trail/recent. (4) New record dialogs save via POST /api/{collection}/create then the row must appear in the grid AND in Home>Recent. (5) Single-module-at-a-time navigation (no tab accumulation) — preserved from iteration 1. Test data accumulated in DB: TEST_Q26-PWT-01 quote + TEST_P-PWT-999 project remain in MongoDB.",
+  "rca of the issue": "N/A — no bugs found."
+}

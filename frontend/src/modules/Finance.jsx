@@ -1,104 +1,129 @@
 import React, { useEffect, useState } from "react";
-import SmartGrid from "../components/SmartGrid";
 import { api } from "../lib/api";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/ui/tabs";
+import { useSession } from "../lib/session";
+import SearchPanel from "../components/SearchPanel";
+import EsmGrid from "../components/EsmGrid";
+import NewRecordDialog from "../components/NewRecordDialog";
 
-const STATUS = {
-  Pending: "bg-amber-100 text-amber-800 border-amber-300",
-  Paid: "bg-emerald-100 text-emerald-800 border-emerald-300",
-  Overdue: "bg-red-100 text-red-800 border-red-300",
-  Sent: "bg-blue-100 text-blue-800 border-blue-300",
-  Active: "bg-emerald-100 text-emerald-800 border-emerald-300",
-  Draft: "bg-slate-100 text-slate-700 border-slate-300",
-  Closed: "bg-slate-200 text-slate-700 border-slate-300",
-  Accepted: "bg-emerald-100 text-emerald-800 border-emerald-300",
+const RIBBON_TAB_TO_COLLECTION = {
+  quote: { coll: "quotations", code: "quote_code", title: "Search Quotes", example: "Example: Q15-01234-01" },
+  contract: { coll: "contracts", code: "contract_code", title: "Search Contracts", example: "Example: CT-3001" },
+  "sd-interco-invoice": { coll: "invoices", code: "invoice_code", title: "Search Invoices", example: "Example: INV-6001" },
 };
-const Pill = ({ v }) => (
-  <span className={`px-1.5 py-0.5 text-[10px] border rounded-sm mono ${STATUS[v] || "bg-slate-100 border-slate-300"}`}>{v}</span>
-);
 
-export default function FinancePage() {
-  const [tab, setTab] = useState("invoices");
-  const [data, setData] = useState({ invoices: [], contracts: [], quotations: [] });
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([
-      api.get("/invoices/list", { params: { page_size: 200 } }),
-      api.get("/contracts/list", { params: { page_size: 200 } }),
-      api.get("/quotations/list", { params: { page_size: 200 } }),
-    ]).then(([a, b, c]) => {
-      setData({ invoices: a.data.items, contracts: b.data.items, quotations: c.data.items });
-      setLoading(false);
-    });
-  }, []);
-
-  const invoiceCols = [
+const COLUMNS = {
+  quotations: [
+    { key: "quote_code", label: "Quote Code", mono: true, width: 130 },
+    { key: "old_quote_code", label: "Old Quote Code", mono: true, width: 150, render: (r) => r.old_quote_code || "—" },
+    { key: "title", label: "Quote Title", width: 220, render: (r) => r.title || "—" },
+    { key: "sub_business_unit", label: "Sub-business Unit", width: 140, render: (r) => r.sub_business_unit || "—" },
+    { key: "quoted_by", label: "Quoted By", mono: true, width: 110, render: (r) => r.quoted_by || r.created_by || "—" },
+    { key: "valid_until", label: "Quote Date", mono: true, width: 110, render: (r) => r.created_on?.slice(0, 10) },
+    { key: "reason_to_reject", label: "Reason To Reject Quotes", width: 200, render: (r) => r.reason_to_reject || "—" },
+  ],
+  contracts: [
+    { key: "contract_code", label: "Contract Code", mono: true, width: 130 },
+    { key: "client_name", label: "Client", width: 200 },
+    { key: "value", label: "Value", mono: true, render: (r) => `€ ${(r.value || 0).toLocaleString()}` },
+    { key: "currency", label: "Ccy", mono: true, width: 60 },
+    { key: "status", label: "Status", width: 100 },
+    { key: "signed_on", label: "Signed", mono: true, width: 110 },
+  ],
+  invoices: [
     { key: "invoice_code", label: "Invoice", mono: true, width: 130 },
     { key: "client_name", label: "Client", width: 200 },
-    { key: "amount", label: "Amount", mono: true, render: (r) => `€ ${r.amount?.toLocaleString()}` },
-    { key: "tax", label: "Tax", mono: true, render: (r) => `€ ${r.tax?.toLocaleString()}` },
-    { key: "total", label: "Total", mono: true, render: (r) => `€ ${r.total?.toLocaleString()}` },
-    { key: "status", label: "Status", render: (r) => <Pill v={r.status} />, width: 100 },
+    { key: "total", label: "Total", mono: true, render: (r) => `€ ${(r.total || 0).toLocaleString()}` },
+    { key: "status", label: "Status", width: 100 },
     { key: "issued_on", label: "Issued", mono: true, width: 110 },
-  ];
-  const contractCols = [
-    { key: "contract_code", label: "Contract", mono: true, width: 130 },
-    { key: "client_name", label: "Client", width: 220 },
-    { key: "value", label: "Value", mono: true, render: (r) => `€ ${r.value?.toLocaleString()}` },
-    { key: "currency", label: "Ccy", mono: true, width: 60 },
-    { key: "status", label: "Status", render: (r) => <Pill v={r.status} />, width: 100 },
-    { key: "signed_on", label: "Signed", mono: true, width: 110 },
-  ];
-  const quoteCols = [
-    { key: "quote_code", label: "Quote", mono: true, width: 130 },
-    { key: "client_code", label: "Client", mono: true, width: 120 },
-    { key: "total", label: "Total", mono: true, render: (r) => `€ ${r.total?.toLocaleString()}` },
-    { key: "valid_until", label: "Valid Until", mono: true, width: 120 },
-    { key: "status", label: "Status", render: (r) => <Pill v={r.status} />, width: 100 },
-  ];
+  ],
+};
+
+export default function FinancePage() {
+  const { activeRibbonTab } = useSession();
+  const cfg = RIBBON_TAB_TO_COLLECTION[activeRibbonTab] || RIBBON_TAB_TO_COLLECTION.quote;
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [newOpen, setNewOpen] = useState(false);
+  const [clients, setClients] = useState([]);
+
+  const refresh = (filters = {}) => {
+    setLoading(true);
+    api.get(`/${cfg.coll}/list`, { params: { page_size: 500, q: filters.keyword } }).then(({ data }) => {
+      setRows(data.items || []);
+      setLoading(false);
+    });
+  };
+  useEffect(() => {
+    refresh();
+    api.get("/clients/list", { params: { page_size: 500 } }).then(({ data }) => setClients(data.items || []));
+  }, [cfg.coll]);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.detail.key === "finance.quote.search" || e.detail.key === "finance.contract.search") refresh();
+      if (e.detail.key === "finance.quote.new" || e.detail.key === "finance.contract.new" || e.detail.key === "finance.invoice.new") setNewOpen(true);
+    };
+    document.addEventListener("esm:action", handler);
+    return () => document.removeEventListener("esm:action", handler);
+  });
+
+  const newFields =
+    cfg.coll === "quotations"
+      ? [
+          { key: "quote_code", label: "Quote Code", required: true, placeholder: "Q26-01001-01" },
+          { key: "title", label: "Quote Title" },
+          { key: "client_code", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+          { key: "total", label: "Total (€)", type: "number" },
+          { key: "valid_until", label: "Valid Until", type: "date" },
+          { key: "status", label: "Status", type: "select", options: ["Draft", "Sent", "Accepted"] },
+        ]
+      : cfg.coll === "contracts"
+      ? [
+          { key: "contract_code", label: "Contract Code", required: true },
+          { key: "client_code", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+          { key: "client_name", label: "Client Name" },
+          { key: "value", label: "Value (€)", type: "number" },
+          { key: "currency", label: "Currency", type: "select", options: ["EUR", "USD", "GBP"] },
+          { key: "status", label: "Status", type: "select", options: ["Draft", "Active", "Closed"] },
+          { key: "signed_on", label: "Signed On", type: "date" },
+        ]
+      : [
+          { key: "invoice_code", label: "Invoice Code", required: true },
+          { key: "client_code", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+          { key: "client_name", label: "Client Name" },
+          { key: "amount", label: "Amount (€)", type: "number" },
+          { key: "status", label: "Status", type: "select", options: ["Pending", "Sent", "Paid", "Overdue"] },
+          { key: "issued_on", label: "Issued On", type: "date" },
+        ];
 
   return (
-    <div className="h-full flex flex-col" data-testid="finance-page">
-      <Tabs value={tab} onValueChange={setTab} className="h-full flex flex-col">
-        <TabsList className="rounded-none border-b border-slate-200 bg-slate-50 justify-start h-9 px-2">
-          <TabsTrigger value="invoices" data-testid="finance-tab-invoices">Invoice Center</TabsTrigger>
-          <TabsTrigger value="contracts" data-testid="finance-tab-contracts">Contract Manager</TabsTrigger>
-          <TabsTrigger value="quotations" data-testid="finance-tab-quotations">Quotations</TabsTrigger>
-          <TabsTrigger value="wip" data-testid="finance-tab-wip">WIP Report</TabsTrigger>
-        </TabsList>
-        <TabsContent value="invoices" className="flex-1 m-0 overflow-hidden">
-          <SmartGrid testid="invoices-grid" columns={invoiceCols} rows={data.invoices} loading={loading}
-            facets={[{ key: "status", label: "Status" }, { key: "client_name", label: "Client" }]} />
-        </TabsContent>
-        <TabsContent value="contracts" className="flex-1 m-0 overflow-hidden">
-          <SmartGrid testid="contracts-grid" columns={contractCols} rows={data.contracts} loading={loading}
-            facets={[{ key: "status", label: "Status" }, { key: "client_name", label: "Client" }]} />
-        </TabsContent>
-        <TabsContent value="quotations" className="flex-1 m-0 overflow-hidden">
-          <SmartGrid testid="quotations-grid" columns={quoteCols} rows={data.quotations} loading={loading}
-            facets={[{ key: "status", label: "Status" }]} />
-        </TabsContent>
-        <TabsContent value="wip" className="flex-1 m-0 overflow-auto p-6">
-          <div className="max-w-3xl space-y-3">
-            <h2 className="text-lg font-semibold">Work-In-Progress (Sponsor)</h2>
-            <p className="text-sm text-slate-500">Aggregated billable hours and revenue not yet invoiced, per study.</p>
-            <table className="grid-table">
-              <thead><tr><th>Study</th><th>Hours Logged</th><th>WIP €</th><th>Status</th></tr></thead>
-              <tbody>
-                {data.contracts.slice(0, 6).map((c, i) => (
-                  <tr key={c.id}>
-                    <td className="mono">S2026-{2001 + i}</td>
-                    <td className="mono">{(i + 1) * 14}h</td>
-                    <td className="mono">€ {((i + 1) * 14 * 175).toLocaleString()}</td>
-                    <td><Pill v="Active" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </TabsContent>
-      </Tabs>
+    <div className="h-full flex flex-col workspace overflow-auto" data-testid="finance-page">
+      <div className="px-4 pt-4 pb-2">
+        <h1 className="text-[20px] font-semibold text-slate-800">{cfg.title}</h1>
+      </div>
+      <div className="px-4 space-y-3 pb-4">
+        <SearchPanel
+          keywordField="keyword"
+          keywordExample={cfg.example}
+          fields={[
+            { key: "client", label: "Client", type: "select", options: clients.map((c) => ({ value: c.client_code, label: c.name })) },
+            { key: "status", label: "Status", type: "select", options: ["Draft", "Sent", "Active", "Accepted", "Paid", "Overdue", "Closed"] },
+            { key: "date_from", label: "Date From", type: "date" },
+            { key: "date_to", label: "Date To", type: "date" },
+          ]}
+          onSearch={refresh}
+          onReset={() => refresh({})}
+        />
+        <EsmGrid testid={`${cfg.coll}-grid`} columns={COLUMNS[cfg.coll]} rows={rows} loading={loading} />
+      </div>
+      <NewRecordDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        title={`New ${cfg.coll.slice(0, -1).replace(/^./, (s) => s.toUpperCase())}`}
+        collection={cfg.coll}
+        fields={newFields}
+        onSaved={() => refresh()}
+      />
     </div>
   );
 }

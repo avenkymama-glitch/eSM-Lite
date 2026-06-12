@@ -1,41 +1,54 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Info, FileText, AlertCircle, Wrench, Trash2 } from "lucide-react";
+import { Info, FileText, Wrench, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 const TABS = ["Recent", "Messages", "User Configuration"];
 
-const MOCK_MESSAGES = [
-  ["UNKNOWN", "05-Feb-2026, Thu 20:03", "Exception", "Low", "Unable to decrypt the information. For more details see the exception details"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'auditTrailProcessor.config' did not contain a good allowToExeDefinition attribute. This will lead to except…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'auditTrailBrowser.config' did not contain a good allowToExeDefinition attribute. This will lead to excepti…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'AuditTrailConnectorConfiguration.section' did not contain a good allowToExeDefinition attribute. This w…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Exception", "High", "Eurofins.eSM.AppServer.ARMFileNotification.plugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null. Eurofins.eSM.AppS…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Exception", "High", "Eurofins.eSM.AppServer.ARMFileNotification.plugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null. Eurofins.eSM.AppS…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Exception", "High", "Eurofins.eSM.AppServer.DeviationUpdateService.plugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null. Eurofins.eSM.Shell.D…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'ActivityUpdateJobConfiguration.section' did not contain a good allowToExeDefinition attribute. This will…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'ExperimentModuleSection.section' did not contain a good allowToExeDefinition attribute. This will lead…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'WeighingSessionsConfiguration.section' did not contain a good allowToExeDefinition attribute. This will…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'dataAccessorWebService.config' did not contain a good allowToExeDefinition attribute. This will lead to…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'frontOfficeDataAccessorWebService.config' did not contain a good allowToExeDefinition attribute. Thi…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:04", "Warn", "Low", "The configuration section 'CustomizationsModuleConfiguration.section' did not contain a good allowToExeDefinition attribute. Th…"],
-  ["UNKNOWN", "05-Feb-2026, Thu 20:05", "Exception", "Low", "Monkey Lord"],
-];
+const COLLECTION_TO_MODULE = {
+  studies: ["studies-activities", "Studies"],
+  activities: ["studies-activities", "Activities"],
+  clients: ["study-clients", "Clients"],
+  invoices: ["finance", "Invoices"],
+  contracts: ["finance", "Contracts"],
+  quotations: ["finance", "Quotations"],
+  materials: ["materials", "Materials"],
+  samples: ["specimen-management", "Samples"],
+  projects: ["project-management", "Projects"],
+};
 
 export default function HomePage() {
   const { session } = useSession();
   const navigate = useNavigate();
   const [tab, setTab] = useState("Recent");
-  const [studies, setStudies] = useState([]);
+  const [recent, setRecent] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api.get("/studies/list", { params: { page_size: 5 } }).then(({ data }) => setStudies(data.items || []));
-  }, []);
+  const refresh = () => {
+    setLoading(true);
+    Promise.all([
+      api.get("/recent-items", { params: { limit: 30 } }),
+      api.get("/audit-trail/recent", { params: { limit: 50 } }),
+    ]).then(([a, b]) => {
+      setRecent(a.data.items || []);
+      setMessages(b.data.items || []);
+      setLoading(false);
+    });
+  };
+  useEffect(refresh, []);
+
+  // Group recent items by collection (Studies / Clients / etc.)
+  const grouped = recent.reduce((acc, r) => {
+    const [, label] = COLLECTION_TO_MODULE[r.collection] || [r.collection, r.collection];
+    acc[label] = acc[label] || [];
+    acc[label].push(r);
+    return acc;
+  }, {});
 
   return (
     <div className="h-full flex flex-col workspace" data-testid="home-page">
-      {/* Page title row with right-side environment label */}
       <div className="px-6 pt-4 pb-2 flex items-start justify-between">
         <div className="flex items-baseline gap-3">
           <h1 className="text-[28px] font-light text-slate-800 tracking-tight">Welcome</h1>
@@ -47,10 +60,9 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Sub-tabs */}
       <div className="px-6 mt-1 flex items-end gap-0 border-b border-[#c8c0a8]">
         {TABS.map((t) => {
-          const label = t === "Messages" ? `${t} (${MOCK_MESSAGES.length})` : t;
+          const label = t === "Messages" ? `${t} (${messages.length})` : t;
           return (
             <div
               key={t}
@@ -64,7 +76,6 @@ export default function HomePage() {
         })}
       </div>
 
-      {/* Tab content */}
       <div className="flex-1 overflow-auto">
         {tab === "Recent" && (
           <div className="p-6 space-y-4">
@@ -72,25 +83,38 @@ export default function HomePage() {
               <div className="size-9 rounded-full bg-[#4a7cb8] grid place-items-center shrink-0">
                 <Info className="size-5 text-white" />
               </div>
-              <p className="text-[13px] mt-1.5">You will find the objects recently edited by you, below.</p>
+              <p className="text-[13px] mt-1.5">
+                You will find the objects recently edited by you, below.
+              </p>
             </div>
-            <div className="pl-12 space-y-1">
-              <div className="text-[14px] font-semibold text-slate-800 mt-3 mb-1">Studies</div>
-              {studies.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => navigate(`/shell/studies-activities`)}
-                  className="flex items-center gap-2 text-[12.5px] cursor-pointer hover:bg-[#fff4d0] px-1 py-0.5 rounded-sm"
-                  data-testid={`recent-study-${s.study_code}`}
-                >
-                  <FileText className="size-3.5 text-[#1565c0]" />
-                  <span className="mono text-[#1565c0] underline">{s.study_code}</span>
-                  <span className="text-slate-700">{s.title}</span>
+            <div className="pl-12 space-y-4">
+              {loading && <div className="text-[12px] text-slate-500">Loading…</div>}
+              {!loading && Object.keys(grouped).length === 0 && (
+                <div className="text-[12.5px] text-slate-500 italic">
+                  No recent items yet. Open a study, client, or material from the side menu and it will appear here.
                 </div>
-              ))}
-              {studies.length === 0 && (
-                <div className="text-[12px] text-slate-500 italic">No recent studies.</div>
               )}
+              {Object.entries(grouped).map(([label, items]) => {
+                const moduleKey = COLLECTION_TO_MODULE[items[0].collection]?.[0];
+                return (
+                  <div key={label}>
+                    <div className="text-[14px] font-semibold text-slate-800 mb-1">{label}</div>
+                    {items.map((s) => (
+                      <div
+                        key={s.id}
+                        onClick={() => moduleKey && navigate(`/shell/${moduleKey}`)}
+                        className="flex items-center gap-2 text-[12.5px] cursor-pointer hover:bg-[#fff4d0] px-1 py-0.5 rounded-sm"
+                        data-testid={`recent-item-${s.code}`}
+                      >
+                        <FileText className="size-3.5 text-[#1565c0]" />
+                        <span className="mono text-[#1565c0] underline">{s.code}</span>
+                        <span className="text-slate-700">{s.title}</span>
+                        <span className="text-[10px] text-slate-400 mono ml-auto">{s.action}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -103,10 +127,13 @@ export default function HomePage() {
                   <Info className="size-5 text-white" />
                 </div>
                 <p className="text-[13px] mt-1.5">
-                  The message log is displaying information from application and sent to you and/or all users
+                  The message log is displaying information from application and sent to you and/or all users.
                 </p>
               </div>
-              <button className="ribbon-btn-sm border border-[#c8c0a8] bg-white" data-testid="messages-clear">
+              <button
+                className="ribbon-btn-sm border border-[#c8c0a8] bg-white"
+                data-testid="messages-clear"
+              >
                 <Trash2 className="size-3.5 text-red-600" /> Clear
               </button>
             </div>
@@ -120,23 +147,25 @@ export default function HomePage() {
                     <th>Source</th>
                     <th>Time</th>
                     <th>Category</th>
-                    <th>Priority</th>
+                    <th>Operator</th>
                     <th>Message</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {MOCK_MESSAGES.map((m, i) => (
-                    <tr key={i} data-testid={`message-row-${i}`}>
-                      <td className="flex items-center gap-1.5">
-                        <AlertCircle className="size-3.5 text-red-600" />
-                        <span>{m[0]}</span>
+                  {messages.map((m, i) => (
+                    <tr key={m.id || i} data-testid={`message-row-${i}`}>
+                      <td>System</td>
+                      <td className="mono text-[11px]">{new Date(m.timestamp).toLocaleString()}</td>
+                      <td>{m.action}</td>
+                      <td className="mono">{m.operator_code}</td>
+                      <td className="truncate max-w-[700px]" title={`${m.module} · ${m.details}`}>
+                        {m.module} · {m.details}
                       </td>
-                      <td className="mono text-[11px]">{m[1]}</td>
-                      <td>{m[2]}</td>
-                      <td>{m[3]}</td>
-                      <td className="truncate max-w-[700px]" title={m[4]}>{m[4]}</td>
                     </tr>
                   ))}
+                  {messages.length === 0 && (
+                    <tr><td colSpan={5} className="text-center text-slate-500 py-8 italic">No messages.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

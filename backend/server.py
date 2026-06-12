@@ -208,6 +208,137 @@ async def audit_recent_route(limit: int = 50, user=Depends(get_current_user)):
     return {"items": rows}
 
 
+@api.get("/recent-items")
+async def recent_items_route(limit: int = 25, user=Depends(get_current_user)):
+    """Recent items touched by the current operator (drives Home > Recent)."""
+    op = user["operator_code"]
+    rows = await db.audit_trail.find(
+        {"operator_code": op, "action": {"$in": ["CREATE", "UPDATE", "VIEW"]}},
+        {"_id": 0},
+    ).sort("timestamp", -1).limit(200).to_list(200)
+    seen = set()
+    out = []
+    for r in rows:
+        key = r.get("details") or ""
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        # details format: "collection:item_id"
+        coll, _, item_id = key.partition(":")
+        if not item_id:
+            continue
+        doc = await db[coll].find_one({"id": item_id}, {"_id": 0}) if coll in LIST_COLLECTIONS else None
+        if doc:
+            out.append({
+                "collection": coll,
+                "id": item_id,
+                "code": doc.get("study_code") or doc.get("project_code") or doc.get("invoice_code") or doc.get("contract_code") or doc.get("quote_code") or doc.get("material_code") or doc.get("sample_code") or doc.get("client_code") or doc.get("code") or item_id[:8],
+                "title": doc.get("title") or doc.get("name") or "",
+                "action": r["action"],
+                "timestamp": r["timestamp"],
+            })
+        if len(out) >= limit:
+            break
+    return {"items": out}
+
+
+@api.post("/recent-items/track")
+async def track_view(body: Dict[str, Any], user=Depends(get_current_user)):
+    """Frontend calls this when a user opens/views an item to record it in recent."""
+    collection = body.get("collection")
+    item_id = body.get("id")
+    if not collection or not item_id:
+        raise HTTPException(status_code=400, detail="collection and id required")
+    await audit(user["operator_code"], "VIEW", collection, f"{collection}:{item_id}")
+    return {"ok": True}
+
+
+@api.get("/dashboard/user-view")
+async def dashboard_user_view(user=Depends(get_current_user)):
+    """Returns the 4-quadrant data for the dashboard: my active studies, activities today,
+    activities next 7 days, my overdue activities. Filters by operator where applicable."""
+    op = user["operator_code"]
+    my_studies = await db.studies.find(
+        {"is_deleted": {"$ne": True}, "status": {"$in": ["Active", "Draft"]}, "director": op},
+        {"_id": 0},
+    ).limit(100).to_list(100)
+    # Fallback: if user has no studies as director, show all active
+    if not my_studies:
+        my_studies = await db.studies.find(
+            {"is_deleted": {"$ne": True}, "status": "Active"}, {"_id": 0}
+        ).limit(50).to_list(50)
+
+    today_iso = datetime.now(timezone.utc).date().isoformat()
+    next_week_iso = (datetime.now(timezone.utc).date() + timedelta(days=7)).isoformat()
+
+    activities_today = await db.activities.find(
+        {"is_deleted": {"$ne": True}, "start_date": {"$lte": today_iso}, "end_date": {"$gte": today_iso}},
+        {"_id": 0},
+    ).limit(50).to_list(50)
+
+    activities_week = await db.activities.find(
+        {"is_deleted": {"$ne": True}, "start_date": {"$lte": next_week_iso}, "end_date": {"$gte": today_iso}},
+        {"_id": 0},
+    ).limit(100).to_list(100)
+
+    overdue = await db.activities.find(
+        {"is_deleted": {"$ne": True}, "end_date": {"$lt": today_iso}, "status": {"$ne": "Completed"}},
+        {"_id": 0},
+    ).limit(50).to_list(50)
+
+    return {
+        "my_active_studies": my_studies,
+        "activities_today": activities_today,
+        "activities_next_7_days": activities_week,
+        "my_overdue_activities": overdue,
+    }
+
+
+@api.get("/reports/catalog")
+async def reports_catalog(user=Depends(get_current_user)):
+    """Returns the catalog of available report definitions, grouped."""
+    return {
+        "groups": [
+            {
+                "name": "eSM Finance Reports",
+                "reports": [
+                    "BUManager_IntercoInvoice",
+                    "BUManager_SponsorInvoice",
+                    "CancelledActivityWithRevenue",
+                    "ContractStudyReport",
+                    "ContractsWhereAllocatedRevenueNotEqualTo100Percentage",
+                    "QuotationListWithRevenueValues",
+                    "QuotationListWithRevenueValues_V1(SU+TS+Estimated Hours)",
+                    "QuotationListWithRevenueValues_VI(SU+TS)",
+                    "Quoted Estimated Hours vs Actual Study Hours",
+                    "QuoteForecast_SBU Values Matrix",
+                    "QuoteForecast_TestSystem",
+                    "Revenue Change Audit Report",
+                ],
+            },
+            {
+                "name": "Specimen Logistics Reports",
+                "reports": [
+                    "ShipmentsByDestination",
+                    "ContainersByLocation",
+                    "SamplesAtRisk",
+                    "ColdChainAlerts",
+                ],
+            },
+            {
+                "name": "Studies Management Reports",
+                "reports": [
+                    "StudiesByStatus",
+                    "ActiveStudiesPerDirector",
+                    "DeviationSummary",
+                    "AuditFindings",
+                    "ProtocolAmendmentLog",
+                ],
+            },
+        ]
+    }
+
+
 @api.get("/search/global")
 async def global_search_route(q: str, user=Depends(get_current_user)):
     results = []

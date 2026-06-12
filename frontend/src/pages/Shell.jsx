@@ -17,6 +17,8 @@ import MaterialsPage from "../modules/Materials";
 import StudyClientsPage from "../modules/StudyClients";
 import TimesheetPage from "../modules/Timesheet";
 import AuditTrailPage from "../modules/AuditTrail";
+import ProjectManagementPage from "../modules/ProjectManagement";
+import ReportsPage from "../modules/Reports";
 import GenericModule from "../modules/GenericModule";
 
 const ROUTES = {
@@ -31,6 +33,8 @@ const ROUTES = {
   "study-clients": StudyClientsPage,
   timesheet: TimesheetPage,
   "audit-trail": AuditTrailPage,
+  "project-management": ProjectManagementPage,
+  reports: ReportsPage,
 };
 
 function ModuleRouter() {
