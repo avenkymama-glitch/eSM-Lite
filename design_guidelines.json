@@ -1,0 +1,99 @@
+{
+  "project_name": "Eurofins eSM",
+  "theme_archetype": {
+    "theme": "Light",
+    "archetype": "4 (Swiss & High-Contrast)",
+    "description": "Enterprise-grade LIMS mimicking a native Windows Desktop application. Information-dense, high-contrast, structured control-room UI. Uses precision geometry to manage extreme data density. Focuses on clarity, speed, and functional precision."
+  },
+  "typography": {
+    "strategy": "Functional Precision. Maximum legibility for dense numeric and tabular data.",
+    "heading_font": "IBM Plex Sans",
+    "body_font": "IBM Plex Sans",
+    "mono_font": "JetBrains Mono",
+    "scale": {
+      "h1": "text-2xl font-semibold tracking-tight",
+      "h2": "text-xl font-medium",
+      "h3": "text-lg font-medium",
+      "body": "text-sm",
+      "small": "text-xs",
+      "tiny": "text-[11px] uppercase tracking-wider"
+    }
+  },
+  "color_palette": {
+    "primary": "#0056B3",
+    "primary_hover": "#004494",
+    "secondary": "#E2E8F0",
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "border": "#CBD5E1",
+    "text_main": "#0F172A",
+    "text_muted": "#64748B",
+    "status": {
+      "success": "#16A34A",
+      "warning": "#D97706",
+      "error": "#DC2626",
+      "info": "#2563EB"
+    },
+    "environment_colors": {
+      "DEV": "#22C55E",
+      "QA": "#EAB308",
+      "PROD": "#EF4444",
+      "AS01": "#8B5CF6"
+    }
+  },
+  "spacing_and_layout": {
+    "strategy": "The 'Control Room' Grid - High density, compact spacing, explicit borders to contain data.",
+    "density": "Compact/Comfort blend",
+    "shell_structure": {
+      "ribbon_bar": "bg-slate-50 border-b border-slate-300 flex flex-col",
+      "context_bar": "bg-slate-200 border-b border-slate-300 h-8 flex items-center justify-between px-4 text-xs font-medium",
+      "sidebar": "w-64 bg-slate-50 border-r border-slate-300 overflow-y-auto",
+      "workspace": "flex-1 bg-slate-100 flex flex-col overflow-hidden",
+      "status_bar": "h-8 bg-slate-800 text-slate-200 text-xs flex items-center justify-between px-4 shrink-0"
+    },
+    "grid_spacing": "Use gap-2 to gap-4 maximum. p-2 or p-4 inside cards. Standard input/button height is h-8."
+  },
+  "component_rules": {
+    "buttons": "Compact, rectangular. Rounded-sm max. Active states mimic Windows desktop buttons (slight inset shadow).",
+    "ribbon_tabs": "Classic Windows Ribbon style. Active tab has white background, no bottom border. Inactive tabs are light gray.",
+    "ribbon_groups": "Separated by vertical dividers. Icons stacked above text for primary actions (size 5 icon), or inline for secondary (size 4 icon).",
+    "data_grid": "Compact rows (h-8). Sticky header. Filter icon on hover. Zebra striping for readability. JetBrains Mono for IDs. Implement faceted search and tooltips on cells.",
+    "workspace_tabs": "Mimic browser tabs. Close (x) button on hover. Active tab clearly connected to content area. Reorderable and pinnable look.",
+    "forms": "Dense label-top or label-left alignments. Input h-8. Focus ring 2px primary blue. Use Shadcn components but override padding.",
+    "splash_screen": "Center logo, progress bar with 'Loading Plugins...' text, version number, abstract tech/lab background overlay."
+  },
+  "motion_and_interaction": {
+    "strategy": "Instantaneous. No long fade-ins. Hover states should feel snappy and hardware-accelerated.",
+    "transitions": "150ms ease-in-out for hover states. No transition for tab switching (must feel instant).",
+    "tooltips": "Delay 200ms. Dark background, crisp white text. Use EVERYWHERE across the ribbon, grid headers, and status bar."
+  },
+  "accessibility_and_testing": {
+    "contrast": "Ensure minimum 4.5:1 ratio for text.",
+    "data_testid_rules": "MANDATORY. Format: kebab-case role-based. e.g., 'login-submit-button', 'ribbon-tab-finance', 'grid-row-1-edit', 'sidebar-nav-studylist'. Apply to ALL interactive elements."
+  },
+  "icons_and_assets": {
+    "library": "lucide-react",
+    "sizing": "size-4 for grid/menus/sidebar, size-5 for ribbon primary buttons",
+    "image_urls": {
+      "splash_background": {
+        "url": "https://images.pexels.com/photos/10896192/pexels-photo-10896192.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Abstract violet/pink laboratory lighting. Use heavily darkened or blurred as a subtle texture behind the loading screen."
+      },
+      "login_background": {
+        "url": "https://images.unsplash.com/photo-1651925308990-2c3d2d575e93?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwxfHxjb3Jwb3JhdGUlMjBidXNpbmVzcyUyMGJ1aWxkaW5nJTIwYmx1ZSUyMGdsYXNzJTIwYWJzdHJhY3R8ZW58MHx8fHwxNzgxMjMwODc5fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Corporate blue glass building abstract. Use as the left/right split background for the secure login screen."
+      }
+    }
+  },
+  "instructions_to_main_agent": [
+    "CRITICAL: Write standard React .js files, NOT .tsx files.",
+    "Use Shadcn UI extensively, but aggressively override paddings to be much tighter (e.g., h-8 inputs instead of h-10) to match the required dense Windows-desktop UI.",
+    "Implement the Ribbon Bar strictly: top module-specific tabs, and inside them, ribbon button groups separated by vertical borders.",
+    "Include the Top Center Context Info in the shell: Environment (with color coding), DB name, User, BU.",
+    "The Main Content Area MUST be a Tabbed Interface (like an IDE or browser). Maintain state for multiple open tabs.",
+    "Ensure the Status Bar is always pinned to the bottom with an audit trail snippet and connection status.",
+    "Build the Smart Data Grid with column filtering, sorting, pagination, and tooltips. Use Shadcn Table or pure HTML tables but style densely with hover highlights and zebra stripes.",
+    "The 18 modules (Home, AuditTrail, Dashboard, Finance, ProjectManagement, Reports, HelloWorld, StudyClients, EurofinsWebSites, Materials, WeighingSession, SpecimenManagement, StorageShipment, CapacityPlanning, StudiesActivities, StudyTemplates, StudyConfiguration, Timesheet) must be populated in the Left Sidebar Tree-view navigator.",
+    "Add 'data-testid' to EVERY interactive element without fail."
+  ]
+}
