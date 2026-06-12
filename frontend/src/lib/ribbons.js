@@ -305,24 +305,73 @@ const MODULE_RIBBONS = {
     },
   },
   "storage-shipment": {
-    tabs: ["storage", "shipping"],
-    defaultTab: "storage",
+    tabs: ["storages", "shipments", "scan", "configuration"],
+    defaultTab: "storages",
     pages: {
-      storage: {
-        label: "Storage",
-        groups: [{ name: "Container", buttons: [
-          ["New Container", "Package", "lg", "#43a047", "containers.new"],
-          ["Move", "ArrowRightLeft", "lg", "#1565C0"],
-          ["Inventory", "ClipboardList", "lg", "#4a7cb8"],
+      storages: {
+        label: "Storages",
+        groups: [
+          { name: "Views", buttons: [
+            ["Search", "Search", "lg", "#c89b3c", "storage.search"],
+            ["Browse", "FolderSearch", "lg", "#1565C0", "storage.browse"],
+          ] },
+          { name: "Actions", buttons: [
+            ["New", "Plus", "lg", "#43a047", "storage.new"],
+            ["Bulk Create", "PackagePlus", "lg", "#1565C0", "storage.bulk"],
+            ["Delete", "X", "lg", "#e53935", "storage.delete"],
+            ["Print Barcodes", "Printer", "lg", "#7b1fa2", "storage.print"],
+          ] },
+        ],
+      },
+      shipments: {
+        label: "Shipments",
+        groups: [
+          { name: "Views", buttons: [
+            ["Search", "Search", "lg", "#c89b3c", "shipment.search"],
+            ["Browse", "FolderSearch", "lg", "#1565C0", "shipment.browse"],
+          ] },
+          { name: "Shipment", buttons: [
+            ["Create", "PackagePlus", "lg", "#43a047", "shipments.new"],
+            ["Track", "MapPin", "lg", "#1565C0", "shipment.track"],
+            ["Print Manifest", "FileText", "lg", "#4a7cb8", "shipment.manifest"],
+          ] },
+        ],
+      },
+      scan: {
+        label: "Scan",
+        groups: [{ name: "Scan", buttons: [
+          ["Start Scan", "ScanLine", "lg", "#43a047", "storage.scan.start"],
+          ["Reconcile", "CheckCheck", "lg", "#1565C0", "storage.scan.reconcile"],
         ] }],
       },
-      shipping: {
-        label: "Shipping",
-        groups: [{ name: "Shipment", buttons: [
-          ["Create", "PackagePlus", "lg", "#43a047", "shipments.new"],
-          ["Track", "MapPin", "lg", "#1565C0"],
-          ["Print Manifest", "FileText", "lg", "#4a7cb8"],
+      configuration: {
+        label: "Configuration",
+        groups: [{ name: "Setup", buttons: [
+          ["Storage Types", "Layers", "lg", "#1565C0", "storage.config.types"],
+          ["Label Formats", "Tag", "lg", "#7b1fa2", "storage.config.labels"],
         ] }],
+      },
+    },
+  },
+  "capacity-planning": {
+    tabs: ["cp-home"],
+    defaultTab: "cp-home",
+    pages: {
+      "cp-home": {
+        label: "Home",
+        groups: [
+          { name: "Views", buttons: [
+            ["Activities", "ClipboardList", "lg", "#c89b3c", "cp.view.activities"],
+            ["Studies", "FlaskConical", "lg", "#1565C0", "cp.view.studies"],
+            ["Operators", "Users", "lg", "#43a047", "cp.view.operators"],
+            ["Operators in Subunits", "UsersRound", "lg", "#7b1fa2", "cp.view.op-subunits"],
+            ["Reservations", "Calendar", "lg", "#4a7cb8", "cp.view.reservations"],
+            ["Routine work", "Repeat", "lg", "#1565C0", "cp.view.routine"],
+            ["Equipment", "Wrench", "lg", "#558b2f", "cp.view.equipment"],
+            ["Equipment Categories", "Layers", "lg", "#7b1fa2", "cp.view.eq-cat"],
+            ["Holidays", "CalendarOff", "lg", "#e53935", "cp.view.holidays"],
+          ] },
+        ],
       },
     },
   },
