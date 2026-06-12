@@ -1,9 +1,10 @@
 import React from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useSession } from "../lib/session";
+import TitleBar from "../components/shell/TitleBar";
 import RibbonBar from "../components/shell/RibbonBar";
 import Sidebar from "../components/shell/Sidebar";
-import WorkspaceTabs, { StatusBar } from "../components/shell/Workspace";
+import { StatusBar } from "../components/shell/Workspace";
 
 import HomePage from "../modules/Home";
 import DashboardPage from "../modules/Dashboard";
@@ -41,17 +42,15 @@ function ModuleRouter() {
 
 export default function ShellPage() {
   const { session } = useSession();
-  const location = useLocation();
   if (!session) return <Navigate to="/login" replace />;
-  const active = location.pathname.split("/")[2] || "home";
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-100" data-testid="esm-shell">
-      <RibbonBar activeModule={active} />
-      <div className="flex-1 flex min-h-0">
+    <div className="h-screen w-screen flex flex-col bg-[#f3f0e8]" data-testid="esm-shell">
+      <TitleBar />
+      <RibbonBar />
+      <div className="flex-1 flex min-h-0 border-t border-[#c8c0a8]">
         <Sidebar />
-        <main className="flex-1 flex flex-col min-w-0 bg-white">
-          <WorkspaceTabs />
+        <main className="flex-1 flex flex-col min-w-0 workspace">
           <div className="flex-1 overflow-hidden min-h-0">
             <Routes>
               <Route index element={<Navigate to="home" replace />} />

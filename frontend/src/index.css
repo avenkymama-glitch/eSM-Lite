@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Segoe+UI:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
 
 html,
 body,
@@ -12,41 +12,41 @@ body,
 
 body {
     margin: 0;
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-family: "Segoe UI", "IBM Plex Sans", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background: #f8fafc;
-    color: #0f172a;
+    background: #f3f0e8;
+    color: #1f1f1f;
     overflow: hidden;
 }
 
 code,
 .mono {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "JetBrains Mono", Consolas, monospace;
 }
 
 @layer base {
     :root {
-        --background: 210 40% 98%;
-        --foreground: 222 47% 11%;
+        --background: 36 33% 94%;
+        --foreground: 0 0% 12%;
         --card: 0 0% 100%;
-        --card-foreground: 222 47% 11%;
+        --card-foreground: 0 0% 12%;
         --popover: 0 0% 100%;
-        --popover-foreground: 222 47% 11%;
-        --primary: 211 100% 35%;
+        --popover-foreground: 0 0% 12%;
+        --primary: 200 80% 35%;
         --primary-foreground: 0 0% 100%;
-        --secondary: 214 32% 91%;
-        --secondary-foreground: 222 47% 11%;
-        --muted: 214 32% 91%;
-        --muted-foreground: 215 16% 47%;
-        --accent: 214 32% 91%;
-        --accent-foreground: 222 47% 11%;
+        --secondary: 40 33% 90%;
+        --secondary-foreground: 0 0% 12%;
+        --muted: 40 30% 92%;
+        --muted-foreground: 0 0% 40%;
+        --accent: 40 60% 82%;
+        --accent-foreground: 0 0% 12%;
         --destructive: 0 72% 51%;
         --destructive-foreground: 0 0% 100%;
-        --border: 215 20% 80%;
-        --input: 215 20% 80%;
-        --ring: 211 100% 35%;
-        --radius: 0.25rem;
+        --border: 40 15% 80%;
+        --input: 40 15% 80%;
+        --ring: 200 80% 35%;
+        --radius: 0.125rem;
     }
 }
 
@@ -59,51 +59,98 @@ code,
     }
 }
 
-/* Dense ribbon-style scrollbar */
 ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 14px;
+    height: 14px;
 }
 ::-webkit-scrollbar-track {
-    background: #f1f5f9;
+    background: #f1f1f1;
+    border: 1px solid #e0e0e0;
 }
 ::-webkit-scrollbar-thumb {
-    background: #94a3b8;
-    border-radius: 4px;
+    background: #c1c1c1;
+    border: 2px solid #f1f1f1;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: #64748b;
+    background: #a0a0a0;
 }
 
-/* Subtle pattern for splash screen */
-.bg-grid {
-    background-image:
-        linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
-    background-size: 24px 24px;
+/* Title bar */
+.titlebar {
+    background: linear-gradient(180deg, #2a4d72 0%, #1f3d5e 100%);
+    color: #fff;
 }
 
-.ribbon-button {
-    @apply inline-flex flex-col items-center justify-center gap-1 px-2 py-1 text-[11px] text-slate-700 rounded-sm hover:bg-slate-200 active:bg-slate-300 active:shadow-inner transition-colors min-w-[52px];
-}
-.ribbon-button-icon {
-    @apply text-slate-700;
-}
-.ribbon-tab {
-    @apply px-3 py-1.5 text-xs font-medium border-r border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer select-none;
-}
-.ribbon-tab-active {
-    @apply bg-white text-slate-900 border-b-0 border-t-2 border-t-[#0056B3];
+/* Quick access toolbar */
+.qat-btn {
+    @apply w-5 h-5 grid place-items-center hover:bg-white/20 cursor-pointer rounded-sm;
 }
 
-.workspace-tab {
-    @apply inline-flex items-center gap-2 px-3 h-7 text-xs border-r border-slate-300 cursor-pointer select-none max-w-[200px] truncate;
+/* Ribbon top tabs (Service Mode / Development) */
+.ribbon-top-tab {
+    @apply px-4 h-7 text-[12px] cursor-pointer select-none flex items-center border-r border-transparent text-slate-700 hover:bg-[#f0e8d6];
 }
-.workspace-tab-active {
-    @apply bg-white text-slate-900 border-t-2 border-t-[#0056B3];
+.ribbon-top-tab-active {
+    background: #fdfbf5;
+    border-top: 2px solid #4a7cb8;
+    border-right: 1px solid #d0c8b0;
+    border-left: 1px solid #d0c8b0;
+    @apply text-slate-900 font-semibold relative -mb-px;
 }
-.workspace-tab-inactive {
-    @apply bg-slate-100 text-slate-600 hover:bg-slate-50;
+
+/* Ribbon body */
+.ribbon-body {
+    background: #fdfbf5;
+    border-bottom: 1px solid #c8c0a8;
+}
+
+.ribbon-group {
+    @apply flex flex-col items-stretch border-r border-[#d8d0b8] px-2 pt-1 pb-0;
+}
+.ribbon-group-content {
+    @apply flex items-start gap-0.5 flex-1 py-1;
+}
+.ribbon-group-label {
+    @apply text-[10px] text-slate-500 text-center pb-1 pt-0.5;
+}
+
+/* Large ribbon button (stacked icon + label) */
+.ribbon-btn-lg {
+    @apply flex flex-col items-center justify-start gap-1 px-2 pt-1 pb-1 rounded-sm hover:bg-[#fff4d0] active:bg-[#ffe09a] active:shadow-inner text-[11px] text-slate-800 min-w-[56px] cursor-pointer transition-colors;
+}
+.ribbon-btn-lg-icon {
+    @apply w-8 h-8 grid place-items-center;
+}
+
+/* Small ribbon button (inline icon + label) */
+.ribbon-btn-sm {
+    @apply inline-flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] text-slate-800 hover:bg-[#fff4d0] active:bg-[#ffe09a] cursor-pointer rounded-sm whitespace-nowrap;
+}
+
+/* Sidebar */
+.sidebar-header {
+    @apply flex items-center justify-between px-3 h-9 text-[14px] font-semibold text-slate-800 border-b border-[#dcd5c0];
+    background: #fdfbf5;
+}
+.sidebar-item {
+    @apply flex items-center gap-2 px-4 py-1.5 text-[12.5px] text-slate-700 cursor-pointer hover:bg-[#fff4d0] border-l-[3px] border-transparent;
+}
+.sidebar-item-active {
+    @apply bg-[#fff0c4] border-l-[3px] border-[#c89b3c] text-slate-900 font-medium;
+}
+
+/* Content area */
+.workspace {
+    background: #fdfbf5;
+}
+
+/* Sub-tabs inside module */
+.subtab {
+    @apply px-3 h-7 text-[12px] cursor-pointer select-none border border-transparent border-b-[#c8c0a8] text-slate-600 hover:text-slate-900;
+}
+.subtab-active {
+    background: #fdfbf5;
+    @apply text-slate-900 font-medium border border-[#c8c0a8] border-b-transparent -mb-px;
 }
 
 /* Smart grid */
@@ -111,27 +158,22 @@ code,
     @apply w-full text-xs border-collapse;
 }
 .grid-table thead th {
-    @apply sticky top-0 bg-slate-100 border-b border-slate-300 px-2 h-8 text-left font-semibold text-slate-700 select-none;
+    @apply sticky top-0 bg-[#e8e2d0] border-b border-[#c8c0a8] border-r border-[#d8d0b8] px-2 h-7 text-left font-semibold text-slate-700 select-none text-[11px];
 }
 .grid-table tbody td {
-    @apply border-b border-slate-200 px-2 h-8 align-middle;
-}
-.grid-table tbody tr:nth-child(even) {
-    @apply bg-slate-50/60;
+    @apply border-b border-[#e6e0cc] border-r border-[#eee8d4] px-2 h-7 align-middle;
 }
 .grid-table tbody tr:hover {
-    @apply bg-blue-50;
+    @apply bg-[#fff4d0];
+}
+.grid-table tbody tr.selected {
+    @apply bg-[#ffe09a];
 }
 
-.tag-env-DEV {
-    @apply bg-green-100 text-green-800 border-green-300;
+/* Diagram boxes for Audit Trail Overview */
+.diagram-box {
+    @apply bg-white border border-[#c8c0a8] rounded-sm shadow-sm;
 }
-.tag-env-QA {
-    @apply bg-amber-100 text-amber-800 border-amber-300;
-}
-.tag-env-PROD {
-    @apply bg-red-100 text-red-800 border-red-300;
-}
-.tag-env-AS01 {
-    @apply bg-violet-100 text-violet-800 border-violet-300;
+.diagram-box-header {
+    @apply text-[12px] font-semibold text-[#1f3d5e] px-3 py-1.5 border-b border-[#d8d0b8] bg-[#f3eed8];
 }
