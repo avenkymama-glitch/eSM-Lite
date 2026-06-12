@@ -498,6 +498,12 @@ LIST_COLLECTIONS = {
     "studies_analytical_units": ("StudyConfiguration", "study_code"),
     "local_audits": ("AuditTrail", "audit_code"),
     "local_audits_findings": ("AuditTrail", "audit_id"),
+    "contacts": ("StudyClients", "contact_code"),
+    "currencies": ("StudyConfiguration", "currency_code"),
+    "legal_entities": ("StudyConfiguration", "legal_entity_code"),
+    "local_deviation_statuses": ("StudyConfiguration", "code"),
+    "local_deviation_categories": ("StudyConfiguration", "code"),
+    "local_deviation_reasons": ("StudyConfiguration", "code"),
 }
 
 
@@ -664,18 +670,211 @@ async def _seed_operators_and_rights(bus: List[Dict[str, Any]]) -> List[Dict[str
 
 
 async def _seed_clients() -> List[Dict[str, Any]]:
+    """Mirror dbo.Clients with rich CRM fields."""
     names = ["BASF SE", "Bayer CropScience", "Syngenta AG", "Corteva Agriscience", "FMC Corp"]
     countries = ["DE", "DE", "CH", "US", "US"]
+    cities = ["Ludwigshafen", "Monheim am Rhein", "Basel", "Indianapolis", "Philadelphia"]
+    zips = ["67056", "40789", "4002", "46268", "19104"]
+    streets = ["Carl-Bosch-Str. 38", "Alfred-Nobel-Str. 50", "Schwarzwaldallee 215", "9330 Zionsville Rd", "2929 Walnut St"]
+    vats = ["DE149945001", "DE119819537", "CHE-116.305.598", "US-46-3489156", "US-23-6090020"]
+    legal_holdings = ["BASF Group", "Bayer Group", "Syngenta Holdings", "Corteva Inc.", "FMC Industries"]
+    salesmen = ["AS01", "MD02", "JM03", "AS01", "MD02"]
+    asm = ["AS01", "AS01", "MD02", "JM03", "AS01"]
+    categories = ["Tier-1 Strategic", "Tier-1 Strategic", "Tier-2 Growth", "Tier-1 Strategic", "Tier-2 Growth"]
+    payment_terms = [30, 45, 60, 30, 30]
     clients = [
         {
-            "id": new_id(), "client_code": f"CL{1001 + i}", "name": n,
-            "country": countries[i], "vat": f"VAT{10001 + i}",
+            "id": new_id(),
+            "client_code": f"CL{1001 + i}", "name": n, "client_name": n,
+            "internal_name": n.split()[0],
+            "address_line_1": streets[i], "address_line_2": "", "address_line_3": "",
+            "city": cities[i], "state": "", "zip_code": zips[i],
+            "country": countries[i], "country_iso2": countries[i],
+            "phone": f"+{(49, 49, 41, 1, 1)[i]} 30 5555 {1000 + i:04d}",
+            "fax": f"+{(49, 49, 41, 1, 1)[i]} 30 5555 {2000 + i:04d}",
+            "email": f"contact@{n.split()[0].lower()}.example.com",
+            "vat": vats[i],
+            "vat_number_in_europe": vats[i],
+            "official_client_tax_number": f"TAX-{10001 + i}",
+            "language_code": "en",
+            "currency_code": "EUR" if countries[i] in ("DE", "CH", "FR") else "USD",
+            "credit_limit": (i + 1) * 500000.0,
+            "credit_history": ["AAA", "AA", "A", "BBB"][i % 4],
+            "delay_of_payment_days": payment_terms[i],
+            "payment_terms_in_days": payment_terms[i],
+            "annual_discount": [0.0, 2.5, 5.0, 0.0, 3.0][i],
+            "default_eas_discount_percentage": [0.0, 1.5, 3.0, 0.0, 2.0][i],
+            "salesman_responsible": salesmen[i],
+            "asm_responsible": asm[i],
+            "holding_name": legal_holdings[i],
+            "legal_national_holding_number": f"LNH-{20000 + i}",
+            "legal_national_site_number": f"LNS-{30000 + i}",
+            "global_location_number": f"GLN-{4000000000000 + i}",
+            "eori_number": f"EORI{i:08d}",
+            "client_category": categories[i],
+            "industry_sector_code": ["AGRI-CROP", "AGRI-CROP", "AGRI-CROP", "AGRI-CROP", "INDUSTRIAL"][i],
+            "type_of_client_activity_code": ["CHEMICAL", "CHEMICAL", "CHEMICAL", "CHEMICAL", "INDUSTRIAL"][i],
+            "is_master_client": True,
+            "is_partner": i % 3 == 0,
+            "is_active": True,
+            "is_blocked": False,
+            "is_centrally_managed": True,
+            "comment": f"Strategic enterprise client onboarded for multi-year studies. {legal_holdings[i]} parent organisation.",
+            "comment_for_ar": "AR communications via primary contact only.",
+            "comment_for_invoice": "Invoicing per master service agreement; consolidate by month.",
+            "crm_account_id": f"CRM-ACC-{50000 + i}",
+            "crm_client_code": f"CRMCL{1001 + i}",
+            "row_guid": new_id(),
             "is_deleted": False, "created_on": now_iso(),
         }
         for i, n in enumerate(names)
     ]
     await db.clients.insert_many(clients)
     return clients
+
+
+async def _seed_contacts(clients: List[Dict[str, Any]]) -> None:
+    """Mirror dbo.Contacts — primary + alternate contact per client."""
+    first_names = ["Hans", "Emma", "Lucas", "Sophie", "Mark", "Anna", "Tom", "Lena"]
+    last_names = ["Becker", "Schneider", "Martin", "Hoffmann", "Brown", "Schmidt", "Williams", "Müller"]
+    titles = ["Procurement Manager", "Regulatory Affairs Director", "QA Lead", "R&D Manager", "Clinical Operations Director"]
+    rows: List[Dict[str, Any]] = []
+    for i, c in enumerate(clients):
+        for j in range(2):
+            fn = first_names[(i + j) % len(first_names)]
+            ln = last_names[(i + j) % len(last_names)]
+            rows.append({
+                "id": new_id(),
+                "client_code": c["client_code"], "client_name": c["client_name"],
+                "contact_code": f"CT-{c['client_code']}-{j + 1}",
+                "contact_first_name": fn, "contact_last_name": ln,
+                "contact_name": f"{fn} {ln}",
+                "contact_position": titles[(i + j) % len(titles)],
+                "job_title": titles[(i + j) % len(titles)],
+                "greeting": ["Mr.", "Ms.", "Dr.", "Prof."][(i + j) % 4],
+                "direct_phone_line": f"{c['phone'][:-4]}{2100 + i * 10 + j:04d}",
+                "cell_phone": f"+49 173 {(i + 1) * 1000 + j}",
+                "email": f"{fn.lower()}.{ln.lower()}@{c['client_name'].split()[0].lower()}.example.com",
+                "address_line_1": c["address_line_1"], "city": c["city"], "zip_code": c["zip_code"],
+                "country": c["country"], "country_iso2": c["country_iso2"],
+                "is_identical_as_client_address": True,
+                "is_active": True, "is_logged_by_default": j == 0,
+                "is_primary": j == 0,
+                "comment": f"{'Primary' if j == 0 else 'Backup'} contact for studies & invoicing.",
+                "priority_level": "High" if j == 0 else "Standard",
+                "row_guid": new_id(),
+                "is_deleted": False, "created_on": now_iso(),
+            })
+    await db.contacts.insert_many(rows)
+
+
+async def _seed_currencies_and_legal_entities() -> None:
+    """Mirror dbo.Currencies + dbo.LegalEntities."""
+    await db.currencies.insert_many([
+        {"id": new_id(), "currency_code": c, "currency_name": n,
+         "short_name": s, "euro_rate": r, "exchange_rate": r,
+         "is_deleted": False, "created_on": now_iso()}
+        for c, n, s, r in [
+            ("EUR", "Euro", "€", 1.0),
+            ("USD", "US Dollar", "$", 0.92),
+            ("GBP", "British Pound", "£", 1.17),
+            ("CHF", "Swiss Franc", "CHF", 1.04),
+            ("JPY", "Japanese Yen", "¥", 0.0061),
+        ]
+    ])
+    await db.legal_entities.insert_many([
+        {
+            "id": new_id(),
+            "legal_entity_code": code,
+            "legal_entity_name": name,
+            "legal_entity_internal_name": internal,
+            "legal_entity_external_name": external,
+            "email_address": email,
+            "sales_email": sales_email,
+            "default_tat": 21,
+            "vat_number_in_europe": vat,
+            "web_site": website,
+            "field_of_expertise": expertise,
+            "is_not_in_use": False,
+            "is_partner_confidential_by_default": False,
+            "is_do_not_receive_revenue": False,
+            "row_guid": new_id(),
+            "is_deleted": False, "created_on": now_iso(),
+        }
+        for code, name, internal, external, email, sales_email, vat, website, expertise in [
+            ("EU-EUROFINS-FR", "Eurofins France SAS", "EUROFINS-FR", "Eurofins Agro-Sciences France",
+             "operations@eurofins-fr.example", "sales@eurofins-fr.example", "FR12345678901", "https://eurofins.fr",
+             "Residue chemistry, GLP study management"),
+            ("EU-EUROFINS-DE", "Eurofins Deutschland GmbH", "EUROFINS-DE", "Eurofins Agro-Sciences Germany",
+             "operations@eurofins-de.example", "sales@eurofins-de.example", "DE123456789", "https://eurofins.de",
+             "Eco-toxicology, regulatory consulting"),
+            ("EU-EUROFINS-UK", "Eurofins UK Ltd.", "EUROFINS-UK", "Eurofins Discovery Pharma UK",
+             "operations@eurofins-uk.example", "sales@eurofins-uk.example", "GB123456789", "https://eurofins.co.uk",
+             "Pharmacology, ADME, bio-analytics"),
+        ]
+    ])
+
+
+async def _seed_deviations_deep(studies: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> None:
+    """Mirror dbo.Local_Deviations + Local_DeviationStatuses + Local_DeviationCategories + Local_DeviationReasons."""
+    await db.local_deviation_statuses.insert_many([
+        {"id": new_id(), "code": c, "name": c, "is_deleted": False}
+        for c in ["Open", "In Review", "Approved", "Rejected", "Closed"]
+    ])
+    await db.local_deviation_categories.insert_many([
+        {"id": new_id(), "code": c, "name": c, "is_deleted": False}
+        for c in ["Protocol", "GLP", "Equipment", "Personnel", "Environmental", "Documentation"]
+    ])
+    reasons = [
+        ("PROT-AMD", "Protocol Amendment", "Approved sponsor-driven protocol change requiring revalidation."),
+        ("TEMP-EX", "Temperature Excursion", "Storage temperature deviation outside acceptance range."),
+        ("EQUIP-CAL", "Equipment Calibration Overdue", "Scheduled calibration missed for analytical balance."),
+        ("STAFF-AVAIL", "Personnel Unavailable", "Assigned personnel unavailable; activity reassigned."),
+        ("DOC-MISS", "Documentation Missing", "Required signature or counter-signature missing."),
+    ]
+    await db.local_deviation_reasons.insert_many([
+        {"id": new_id(), "code": c, "name": n, "details": d, "root_cause": d.split(".")[0],
+         "is_deleted": False, "created_on": now_iso()}
+        for c, n, d in reasons
+    ])
+    impact_options = ["None", "Low", "Medium", "High", "Critical"]
+    glp_status = ["GLP Compliant", "Minor non-conformance", "Significant non-conformance"]
+    devs: List[Dict[str, Any]] = []
+    for i in range(min(20, len(studies) * 2)):
+        s = studies[i % len(studies)]
+        r = reasons[i % len(reasons)]
+        devs.append({
+            "id": new_id(),
+            "code": f"DEV-{1001 + i}",
+            "deviation_code": f"DEV-{1001 + i}",
+            "study_id": s["id"], "study_code": s["study_code"],
+            "category": ["Protocol", "GLP", "Equipment", "Personnel", "Environmental", "Documentation"][i % 6],
+            "reason_code": r[0], "reason_name": r[1],
+            "reason": r[2],
+            "description_details": f"During the {['initiation', 'execution', 'reporting'][i % 3]} phase of {s['study_code']}, the team identified: {r[2]}",
+            "reported_on": f"2026-{(2 + (i % 6)):02d}-{(5 + (i % 20)):02d}",
+            "reported_by": operators[i % len(operators)]["operator_code"],
+            "reported_by_name": operators[i % len(operators)]["name"],
+            "impact_on_glp": glp_status[i % 3],
+            "impact_on_study_trial_result": impact_options[i % len(impact_options)],
+            "impact_on_study_trial_continuation": impact_options[(i + 1) % len(impact_options)],
+            "impact": impact_options[i % len(impact_options)],
+            "glp_reasoning": "Verified per SOP-QA-014; no impact on data integrity.",
+            "results_reasoning": "Outcome unaffected — within acceptance criteria.",
+            "continuation_reasoning": "Trial continues without remediation.",
+            "is_sponsor_informed": i % 2 == 0,
+            "is_deviation_reported": True,
+            "status": ["Open", "In Review", "Approved", "Closed"][i % 4],
+            "deviation_reference": f"PROT-{2026000 + i}-AMD-{i % 3}",
+            "deviation_reference_type": "Protocol Amendment" if i % 3 == 0 else "SOP Update",
+            "row_guid": new_id(),
+            "is_deleted": False, "created_on": now_iso(),
+        })
+    await db.deviations.delete_many({})  # replace simple seed
+    await db.deviations.insert_many(devs)
+
+
+# (duplicate guard removed)
 
 
 async def _seed_studies(clients: List[Dict[str, Any]], operators: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1053,7 +1252,7 @@ async def _seed_initial_audit_event() -> None:
 
 
 # ---------- Seed orchestrator ----------
-SEED_VERSION = 4  # bump to force-reseed; checked against meta.seed_version
+SEED_VERSION = 6  # bump to force-reseed; checked against meta.seed_version
 
 async def seed() -> None:
     meta = await db.meta.find_one({"id": "seed-marker"})
@@ -1062,22 +1261,26 @@ async def seed() -> None:
     # Wipe collections we own so the new schema replaces old data cleanly.
     log.info("Reseeding eSM demo data (version %s)...", SEED_VERSION)
     for col in [
-        "languages", "business_units", "operators", "rights", "clients",
+        "languages", "business_units", "operators", "rights", "clients", "contacts",
         "studies", "activities", "deviations", "materials", "hazards", "samples",
         "containers", "shipments", "weighings", "contracts", "invoices",
         "quotations", "timesheets", "projects", "audit_trail",
         "studies_statuses", "activities_statuses", "types_of_studies",
         "types_of_activities", "countries", "sites", "studies_clients",
         "studies_countries", "studies_analytical_units", "local_audits",
-        "local_audits_findings",
+        "local_audits_findings", "currencies", "legal_entities",
+        "local_deviation_statuses", "local_deviation_categories", "local_deviation_reasons",
     ]:
         await db[col].delete_many({})
     bus = await _seed_languages_and_business_units()
     operators = await _seed_operators_and_rights(bus)
     clients = await _seed_clients()
+    await _seed_contacts(clients)
+    await _seed_currencies_and_legal_entities()
     studies = await _seed_studies(clients, operators)
     await _seed_activities(studies, operators)
     await _seed_deviations(studies)
+    await _seed_deviations_deep(studies, operators)
     await _seed_materials_and_hazards()
     await _seed_specimens(clients, studies)
     await _seed_storage_and_logistics(operators)
