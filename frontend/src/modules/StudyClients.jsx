@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function StudyClientsPage() {
   const [rows, setRows] = useState([]);
@@ -19,13 +20,9 @@ export default function StudyClientsPage() {
     });
   };
   useEffect(refresh, []);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "clients.new") setNewOpen(true);
-      if (e.detail.key === "clients.search") refresh();
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "clients.new") setNewOpen(true);
+    if (key === "clients.search") refresh();
   });
 
   const columns = [

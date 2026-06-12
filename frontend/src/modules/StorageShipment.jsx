@@ -4,6 +4,7 @@ import { useSession } from "../lib/session";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function StorageShipmentPage() {
   const { activeRibbonTab } = useSession();
@@ -21,12 +22,8 @@ export default function StorageShipmentPage() {
     });
   };
   useEffect(refresh, [coll]);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "containers.new" || e.detail.key === "shipments.new") setNewOpen(true);
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "containers.new" || key === "shipments.new") setNewOpen(true);
   });
 
   const columns = isShipping

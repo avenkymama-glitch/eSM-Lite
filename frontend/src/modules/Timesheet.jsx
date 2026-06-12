@@ -3,6 +3,7 @@ import { useSession } from "../lib/session";
 import { api } from "../lib/api";
 import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Search, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 function startOfWeek(d) {
   const day = d.getDay();
@@ -40,14 +41,10 @@ export default function TimesheetPage() {
     });
   }, [weekStart]);
 
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "ts.copy-prev") toast.success("Copied all activities from previous week");
-      if (e.detail.key === "ts.my") toast.message("Showing My Timesheets");
-      if (e.detail.key === "ts.non-esm") toast.message("Non-eSM Activities filter applied");
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "ts.copy-prev") toast.success("Copied all activities from previous week");
+    if (key === "ts.my") toast.message("Showing My Timesheets");
+    if (key === "ts.non-esm") toast.message("Non-eSM Activities filter applied");
   });
 
   const days = Array.from({ length: 7 }, (_, i) => {

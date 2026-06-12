@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { ChevronUp, ChevronDown, Search, X } from "lucide-react";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 function Chip({ label, onRemove }) {
   return (
@@ -37,10 +38,8 @@ export default function StudyTemplatesPage() {
     });
   };
   useEffect(refresh, []);
-  useEffect(() => {
-    const h = (e) => { if (e.detail.key === "st.create") setNewOpen(true); };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "st.create") setNewOpen(true);
   });
 
   const columns = [

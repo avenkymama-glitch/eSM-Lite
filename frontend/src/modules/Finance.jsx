@@ -4,6 +4,7 @@ import { useSession } from "../lib/session";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 const RIBBON_TAB_TO_COLLECTION = {
   quote: { coll: "quotations", code: "quote_code", title: "Search Quotes", example: "Example: Q15-01234-01" },
@@ -58,13 +59,9 @@ export default function FinancePage() {
     api.get("/clients/list", { params: { page_size: 500 } }).then(({ data }) => setClients(data.items || []));
   }, [cfg.coll]);
 
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.detail.key === "finance.quote.search" || e.detail.key === "finance.contract.search") refresh();
-      if (e.detail.key === "finance.quote.new" || e.detail.key === "finance.contract.new" || e.detail.key === "finance.invoice.new") setNewOpen(true);
-    };
-    document.addEventListener("esm:action", handler);
-    return () => document.removeEventListener("esm:action", handler);
+  useRibbonAction((key) => {
+    if (key === "finance.quote.search" || key === "finance.contract.search") refresh();
+    if (key === "finance.quote.new" || key === "finance.contract.new" || key === "finance.invoice.new") setNewOpen(true);
   });
 
   const newFields =

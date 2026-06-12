@@ -20,9 +20,20 @@ import asyncio
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
-mongo_url = os.environ["MONGO_URL"]
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ["DB_NAME"]]
+# ---- DB backend selector (mongodb | sqlserver) ----
+DB_BACKEND = os.environ.get("DB_BACKEND", "mongodb").lower()
+
+if DB_BACKEND == "sqlserver":
+    # Read straight from Eurodat507_EU_ESM_AS10 SQL Server.
+    # Auto-seeding is skipped — the schema is expected to already exist.
+    from sqlserver_adapter import get_db as _get_sql_db, get_engine as _get_sql_engine
+    db = _get_sql_db()
+    client = None  # no motor client
+    mongo_url = None
+else:
+    mongo_url = os.environ["MONGO_URL"]
+    client = AsyncIOMotorClient(mongo_url)
+    db = client[os.environ["DB_NAME"]]
 
 JWT_SECRET = os.environ.get("JWT_SECRET", "eurofins-esm-dev-secret-key-change-in-prod")
 JWT_ALG = "HS256"
@@ -503,7 +514,6 @@ LIST_COLLECTIONS = {
     "deviations": ("StudiesActivities", "code"),
     "clients": ("StudyClients", "client_code"),
     "partners": ("StudyClients", "partner_code"),
-    "contacts": ("StudyClients", "name"),
     "materials": ("Materials", "material_code"),
     "hazards": ("Materials", "code"),
     "samples": ("SpecimenManagement", "sample_code"),
@@ -1339,6 +1349,14 @@ async def seed() -> None:
 
 @app.on_event("startup")
 async def on_startup() -> None:
+    if DB_BACKEND == "sqlserver":
+        log.info("DB_BACKEND=sqlserver — connecting to live SQL Server; skipping auto-seed.")
+        try:
+            await db.command("ping")
+            log.info("SQL Server connection OK.")
+        except Exception as e:
+            log.error(f"SQL Server connection failed: {e}")
+        return
     try:
         await seed()
     except Exception as e:
@@ -1347,7 +1365,8 @@ async def on_startup() -> None:
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
-    client.close()
+    if client is not None:
+        client.close()
 
 
 app.include_router(api)

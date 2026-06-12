@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function ProjectManagementPage() {
   const [rows, setRows] = useState([]);
@@ -32,13 +33,9 @@ export default function ProjectManagementPage() {
   }, []);
 
   // Listen for ribbon button events
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.detail.key === "pm.create") setNewOpen(true);
-    };
-    document.addEventListener("esm:action", handler);
-    return () => document.removeEventListener("esm:action", handler);
-  }, []);
+  useRibbonAction((key) => {
+    if (key === "pm.create") setNewOpen(true);
+  });
 
   const fields = [
     { key: "opl", label: "Overall Project Leader (OPL)", type: "select", options: operators.map((o) => ({ value: o.operator_code, label: `${o.operator_code} — ${o.name}` })) },

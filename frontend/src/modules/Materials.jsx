@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function MaterialsPage() {
   const [rows, setRows] = useState([]);
@@ -20,13 +21,9 @@ export default function MaterialsPage() {
     });
   };
   useEffect(refresh, []);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "materials.new") setNewOpen(true);
-      if (e.detail.key === "materials.search") refresh();
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "materials.new") setNewOpen(true);
+    if (key === "materials.search") refresh();
   });
 
   const columns = [

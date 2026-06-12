@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function WeighingSessionPage() {
   const [rows, setRows] = useState([]);
@@ -23,12 +24,8 @@ export default function WeighingSessionPage() {
     refresh();
     api.get("/operators/list").then(({ data }) => setOperators(data.items || []));
   }, []);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "weighing.start") setNewOpen(true);
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "weighing.start") setNewOpen(true);
   });
 
   const columns = [

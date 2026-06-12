@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import SearchPanel from "../components/SearchPanel";
 import EsmGrid from "../components/EsmGrid";
 import NewRecordDialog from "../components/NewRecordDialog";
+import { useRibbonAction } from "../lib/useRibbonAction";
 
 export default function SpecimenManagementPage() {
   const [rows, setRows] = useState([]);
@@ -27,13 +28,9 @@ export default function SpecimenManagementPage() {
     api.get("/clients/list", { params: { page_size: 500 } }).then(({ data }) => setClients(data.items || []));
     api.get("/studies/list", { params: { page_size: 500 } }).then(({ data }) => setStudies(data.items || []));
   }, []);
-  useEffect(() => {
-    const h = (e) => {
-      if (e.detail.key === "samples.new") setNewOpen(true);
-      if (e.detail.key === "samples.search") refresh();
-    };
-    document.addEventListener("esm:action", h);
-    return () => document.removeEventListener("esm:action", h);
+  useRibbonAction((key) => {
+    if (key === "samples.new") setNewOpen(true);
+    if (key === "samples.search") refresh();
   });
 
   const columns = [
