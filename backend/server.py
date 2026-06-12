@@ -728,7 +728,7 @@ async def _seed_activities(studies: List[Dict[str, Any]], operators: List[Dict[s
     trial_types = ["Field Trial", "GreenHouse", "Lab Test", "Tank Mix"]
     positions = ["P1", "P2", "P3", "P4"]
     acts: List[Dict[str, Any]] = []
-    for s in studies[:18]:
+    for s in studies:
         # Phase-level (parent)
         for p_idx, phase in enumerate(["Field Phase", "Lab Analysis", "Report Drafting"]):
             parent_code = f"{s['study_code']}-P{p_idx + 1}"
@@ -856,7 +856,7 @@ async def _seed_lookups_and_links(studies: List[Dict[str, Any]], clients: List[D
     # local_audits (dbo.Local_Audits + dbo.Local_StudiesAudits)
     audit_categories = ["Internal", "Sponsor", "Regulatory", "Self-Inspection"]
     audit_records: List[Dict[str, Any]] = []
-    for i, s in enumerate(studies[:18]):
+    for i, s in enumerate(studies):
         audit_records.append({
             "id": new_id(),
             "audit_code": f"AUD-{8000 + i}",
@@ -1053,7 +1053,7 @@ async def _seed_initial_audit_event() -> None:
 
 
 # ---------- Seed orchestrator ----------
-SEED_VERSION = 3  # bump to force-reseed; checked against meta.seed_version
+SEED_VERSION = 4  # bump to force-reseed; checked against meta.seed_version
 
 async def seed() -> None:
     meta = await db.meta.find_one({"id": "seed-marker"})
