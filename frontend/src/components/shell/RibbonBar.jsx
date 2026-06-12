@@ -35,8 +35,7 @@ export default function RibbonBar() {
   // When module changes, reset active ribbon tab to that module's default
   useEffect(() => {
     setActiveRibbonTab(defaultTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moduleKey]);
+  }, [moduleKey, defaultTab, setActiveRibbonTab]);
 
   const groups = getRibbonGroupsForTab(moduleKey, activeRibbonTab);
 
